@@ -48,7 +48,7 @@ export function renderMore() {
       tile(t.hours >= 48 ? `${Math.round(t.hours / 24)} days` : `${Math.round(t.hours)} h`, 'watching time'),
       tile(t.average ? t.average.toFixed(1) : '–', 'average score')),
     t.genres.length ? h('div', { class: 'genres' }, h('h3', null, 'You watch most'), t.genres.map(([g, n]) =>
-      h('div', { class: 'bar-row' }, h('span', null, g), h('span', { class: 'bar' }, h('i', { style: `width:${(n / t.genres[0][1]) * 100}%` })), h('small', null, String(n))))) : '',
+      h('div', { class: 'bar-row' }, h('span', null, g), h('span', { class: 'meter' }, h('i', { style: `width:${(n / t.genres[0][1]) * 100}%` })), h('small', null, String(n))))) : '',
     extra() || '',
     h('h3', null, 'Your list'),
     line('Add your list', 'Paste a note or choose a file', () => openImport()),

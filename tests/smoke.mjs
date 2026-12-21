@@ -109,6 +109,8 @@ await shot('03-shelf');
 // Have I watched it?
 await tab('Search');
 const q = page.locator('#q');
+const bar = await page.locator('#searchView .bar').boundingBox();
+assert.ok(bar.height >= 56 && bar.y >= 0, 'the search box is not squashed');
 await q.fill('bebop');
 await page.getByText('You’ve watched this').waitFor();
 await shot('04-search-yes');

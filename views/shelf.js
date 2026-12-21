@@ -83,8 +83,9 @@ export function renderShelf() {
 
   const items = [];
   let section = null;
-  for (const e of sorted(list.filter(x => inTab(x, prefs.filter)), prefs.sort)) {
-    const next = sectionOf(e, prefs.sort);
+  const shown = sorted(list.filter(x => inTab(x, prefs.filter)), prefs.sort);
+  for (const e of shown) {
+    const next = shown.length > 20 ? sectionOf(e, prefs.sort) : null;
     if (next !== section) items.push(h('li', { class: 'section', 'aria-hidden': 'true' }, section = next));
     items.push(row(e, { showStatus: prefs.filter === 'all' }));
   }

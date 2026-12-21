@@ -27,6 +27,8 @@ test('answers "have I watched it?" by word, number, other name or near spelling'
   assert.ok(near.close);
   assert.equal(near.hits[0].title, 'Mushishi');
   assert.deepEqual(findOnShelf('kuroko', list).hits, []);
+  const later = entry('Frieren Season 2', { status: 'planned' });
+  assert.deepEqual(findOnShelf('frieren', [later, ...list]).hits.map(e => e.title), ['Frieren', 'Frieren Season 2']);
 });
 
 test('finds entries written twice, by name or by the same anime', () => {

@@ -166,8 +166,8 @@ p.name{overflow-wrap:anywhere}
 .tile strong{font-size:24px;font-weight:650;line-height:1.2}
 .tile span{color:var(--muted);font-size:13px}
 .bar-row{display:grid;grid-template-columns:104px 1fr 36px;align-items:center;gap:8px;margin:6px 0;font-size:14px}
-.bar{display:block;height:6px;overflow:hidden;border-radius:6px;background:var(--soft)}
-.bar i{display:block;height:100%;border-radius:6px;background:var(--accent)}
+.meter{display:block;height:6px;overflow:hidden;border-radius:6px;background:var(--soft)}
+.meter i{display:block;height:100%;border-radius:6px;background:var(--accent)}
 .bar-row small{color:var(--muted);text-align:right}
 .setting{display:flex;align-items:center;gap:16px;padding:12px 0}
 .setting .seg{flex:1}
