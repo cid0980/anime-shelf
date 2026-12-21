@@ -1,0 +1,100 @@
+// The home screen: tabs by status, a list or a wall of posters, with headings.
+import { h, $, icon, poster, details, iconButton, openSheet, closeSheet } from '../ui/dom.js';
+import { prefs, setPref } from '../ui/prefs.js';
+import { sorted, sectionOf, needsCheck, SORTS, STATUS } from '../lib/shelf.js';
+import * as store from '../lib/store.js';
+import * as posters from '../lib/posters.js';
+import { openDetail } from './detail.js';
+import { openImport } from './importer.js';
+import { openSearch } from './search.js';
+
+const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Plan to watch', dropped: 'Dropped', check: 'Check posters' };
+const inTab = (e, tab) => tab === 'all' || (tab === 'check' ? needsCheck(e) : e.status === tab);
+
+export function row(e, { showStatus = true } = {}) {
+  return h('li', { class: 'item', 'data-id': e.id },
+    h('button', { class: 'row', onclick: () => openDetail(e.id) },
+      poster(e, prefs.layout === 'grid'),
+      h('span', { class: 'text' },
+        h('span', { class: 'title' }, e.title),
+        h('span', { class: 'meta' }, details(e.match, [e.n && '#' + e.n]) || 'No details yet'),
+        needsCheck(e) ? h('span', { class: 'warn' }, e.match ? 'Check poster' : 'No poster found') : null),
+      h('span', { class: 'side' },
+        e.score ? h('span', { class: 'score' }, icon('star'), String(e.score)) : null,
+        showStatus && e.status !== 'watched' ? h('span', { class: 'tag ' + e.status }, e.status === 'planned' ? 'Planned' : STATUS[e.status]) : null)));
+}
+
+function sortSheet() {
+  openSheet('Order', Object.entries(SORTS).map(([key, text]) =>
+    h('button', { class: 'line', 'aria-pressed': String(prefs.sort === key), onclick: () => { setPref('sort', key); renderShelf(); closeSheet(); scrollTo(0, 0); } },
+      h('span', null, text), prefs.sort === key ? icon('check') : null)));
+}
+
+export function shelfActions() {
+  return [
+    iconButton('sort', 'Change the order', sortSheet),
+    iconButton(prefs.layout === 'grid' ? 'rows' : 'grid', prefs.layout === 'grid' ? 'Show as a list' : 'Show as posters',
+      () => { setPref('layout', prefs.layout === 'grid' ? 'list' : 'grid'); renderShelf(); document.dispatchEvent(new Event('actions')); }),
+  ];
+}
+
+function finderLine() {
+  const s = posters.status();
+  if (prefs.postersPaused && s.waiting) {
+    return h('div', { class: 'progress' }, h('span', null, `Posters paused, ${s.waiting} left`),
+      h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', false); posters.start(); } }, 'Resume'));
+  }
+  if (s.running && s.total > 1) {
+    return h('div', { class: 'progress' }, h('span', null, `Finding posters · ${s.done} of ${s.total}`),
+      h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', true); posters.stop(); } }, 'Pause'),
+      h('i', { style: `width:${Math.round((s.done / s.total) * 100)}%` }));
+  }
+  if (s.failed && s.waiting) {
+    return h('div', { class: 'progress' }, h('span', null, `Couldn’t reach AniList, ${s.waiting} posters left`),
+      h('button', { class: 'text-btn', onclick: () => posters.restart() }, 'Try again'));
+  }
+  return null;
+}
+
+export function renderProgress() {
+  const box = $('#progress');
+  if (box) box.replaceChildren(finderLine() || '');
+}
+
+export function renderShelf() {
+  const view = $('#view-shelf');
+  if (!view || view.hidden) return;
+  const list = store.all();
+  if (!list.length) {
+    view.replaceChildren(h('section', { class: 'empty' },
+      h('img', { src: 'icons/icon.svg', alt: '', width: '72', height: '72' }),
+      h('h2', null, 'Start your shelf'),
+      h('p', null, 'Bring the list you already keep, or search and add one at a time.'),
+      h('button', { class: 'btn primary', onclick: () => openImport() }, 'Paste your list'),
+      h('button', { class: 'text-btn', onclick: () => openSearch() }, 'Search and add')));
+    return;
+  }
+  const counts = Object.fromEntries(Object.keys(TAB).map(t => [t, list.filter(e => inTab(e, t)).length]));
+  if (!counts[prefs.filter]) setPref('filter', 'all');
+  const chips = h('div', { class: 'chips', role: 'tablist' },
+    Object.entries(TAB).filter(([t]) => counts[t] || t === 'all').map(([t, text]) =>
+      h('button', { class: 'chip', role: 'tab', 'aria-selected': String(prefs.filter === t), onclick: () => { setPref('filter', t); renderShelf(); scrollTo(0, 0); } },
+        text, h('small', null, String(counts[t])))));
+
+  const items = [];
+  let section = null;
+  for (const e of sorted(list.filter(x => inTab(x, prefs.filter)), prefs.sort)) {
+    const next = sectionOf(e, prefs.sort);
+    if (next !== section) items.push(h('li', { class: 'section', 'aria-hidden': 'true' }, section = next));
+    items.push(row(e, { showStatus: prefs.filter === 'all' }));
+  }
+  const pick = prefs.filter === 'planned' && counts.planned > 1
+    ? h('button', { class: 'text-btn pick', onclick: () => {
+      const all = list.filter(e => e.status === 'planned');
+      openDetail(all[Math.floor(Math.random() * all.length)].id);
+    } }, icon('shuffle'), 'Pick one for me') : '';
+  const scroll = view.querySelector('.chips')?.scrollLeft || 0;
+  view.replaceChildren(chips, h('div', { id: 'progress' }), pick, h('ul', { class: 'list ' + prefs.layout }, items));
+  chips.scrollLeft = scroll;
+  renderProgress();
+}

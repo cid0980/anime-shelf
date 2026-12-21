@@ -2,8 +2,8 @@
 const VERSION = 'dev'; // the build writes the commit here
 const SHELL = 'anime-shelf-' + VERSION;
 const COVERS = 'anime-shelf-covers';
-const FILES = ['./', 'style.css', 'app.js', 'lib/parse.js', 'lib/anilist.js', 'lib/finder.js', 'lib/store.js',
-  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+const FILES = [
+  './', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'ui/dom.js', 'ui/prefs.js', 'ui/install.js', 'views/shelf.js', 'views/search.js', 'views/detail.js', 'views/importer.js', 'views/backup.js', 'views/seasons.js', 'views/more.js', 'lib/parse.js', 'lib/keys.js', 'lib/anilist.js', 'lib/finder.js', 'lib/posters.js', 'lib/shelf.js', 'lib/store.js', 'lib/stats.js', 'lib/import.js'];
 
 self.addEventListener('install', event => event.waitUntil(
   caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

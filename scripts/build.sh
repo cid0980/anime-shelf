@@ -3,9 +3,11 @@
 set -euo pipefail
 out=${1:-_site}
 rm -rf "$out"
-mkdir -p "$out/lib" "$out/icons"
+mkdir -p "$out/lib" "$out/ui" "$out/views" "$out/icons"
 cp index.html style.css app.js manifest.webmanifest "$out/"
 cp lib/*.js "$out/lib/"
+cp ui/*.js "$out/ui/"
+cp views/*.js "$out/views/"
 cp icons/*.svg "$out/icons/"
 if ! command -v rsvg-convert >/dev/null; then
   sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin >/dev/null
