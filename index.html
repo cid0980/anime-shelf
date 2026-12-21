@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://s4.anilist.co data: blob:; connect-src 'self' https://graphql.anilist.co https://s4.anilist.co; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'">
+<title>Anime Shelf</title>
+<meta name="description" content="The anime you have watched, searchable in a tap.">
+<meta name="theme-color" content="#161019">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="36" height="36">
+    <div><h1>Anime Shelf</h1><p id="count">0 watched</p></div>
+  </div>
+  <div class="top-actions">
+    <button id="installBtn" class="btn small primary" hidden>Install</button>
+    <button id="menuBtn" class="icon-btn" aria-label="Menu"></button>
+  </div>
+</header>
+
+<div id="controls" class="controls" hidden>
+  <input id="q" type="search" class="search" placeholder="Have I watched…?" autocomplete="off" enterkeyhint="search" aria-label="Search your shelf">
+  <div id="filters" class="chips"></div>
+  <div id="viewRow" class="view-row">
+    <button id="sortBtn" class="link-btn"><span id="sortIcon"></span><span id="sortLabel"></span></button>
+    <button id="layoutBtn" class="icon-btn"></button>
+  </div>
+</div>
+
+<div id="finder" class="finder" role="status" hidden></div>
+
+<main>
+  <div id="answer" role="status"></div>
+  <ul id="list" class="list"></ul>
+  <div id="more" class="more"></div>
+  <section id="empty" class="empty" hidden>
+    <img src="icons/icon.svg" alt="" width="96" height="96">
+    <h2>Your shelf is empty</h2>
+    <p>Paste the note you already have, or add anime one at a time.</p>
+    <button id="emptyImport" class="btn primary wide">Paste your list</button>
+    <button id="emptyAdd" class="btn wide">Add one anime</button>
+  </section>
+</main>
+
+<button id="addBtn" class="fab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</button>
+
+<div id="sheet" class="sheet" hidden>
+  <div id="backdrop" class="backdrop"></div>
+  <div id="panel" class="panel" role="dialog" aria-modal="true"></div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

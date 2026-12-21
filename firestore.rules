@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each signed-in person can read and write their own shelf, and nobody else's.
+    match /shelves/{uid}/anime/{entry} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

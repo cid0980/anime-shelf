@@ -618,6 +618,18 @@ function openMenu() {
   ]);
 }
 
+/* ---------- shared into the app ---------- */
+// "Share" from Keep or a browser opens the app with the text: a list is offered for import, one line is searched.
+function takeShared() {
+  const params = new URLSearchParams(location.search);
+  if (!params.size) return;
+  const text = (params.get('text') || params.get('title') || '').trim();
+  history.replaceState(null, '', location.pathname);
+  if (text.includes('\n')) openImport(text);
+  else if (text && !/^https?:\/\//.test(text)) openAdd(text);
+  else if (params.has('add')) openAdd();
+}
+
 /* ---------- start ---------- */
 async function start() {
   applyTheme();
@@ -651,6 +663,7 @@ async function start() {
     renderSoon();
   });
   render();
+  takeShared();
   navigator.storage?.persist?.().catch(() => {});
   startFinder();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

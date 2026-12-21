@@ -1,0 +1,44 @@
+// Offline use: the app's own files are kept, and each poster once it has been seen.
+const VERSION = 'dev'; // the build writes the commit here
+const SHELL = 'anime-shelf-' + VERSION;
+const COVERS = 'anime-shelf-covers';
+const FILES = ['./', 'style.css', 'app.js', 'lib/parse.js', 'lib/anilist.js', 'lib/finder.js', 'lib/store.js',
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
+
+self.addEventListener('install', event => event.waitUntil(
+  caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+
+// Other sites of this account share the origin, so only this app's caches are touched.
+self.addEventListener('activate', event => event.waitUntil(
+  caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('anime-shelf-') && k !== SHELL && k !== COVERS).map(k => caches.delete(k))))
+    .then(() => self.clients.claim())));
+
+async function cover(request) {
+  const cache = await caches.open(COVERS);
+  const kept = await cache.match(request.url);
+  if (kept) return kept;
+  const res = await fetch(request);
+  if (res.ok) cache.put(request.url, res.clone());
+  return res;
+}
+
+// Newest first: the network, but fall back to the kept copy when it is slow or gone.
+async function shell(request) {
+  const cache = await caches.open(SHELL);
+  const key = request.mode === 'navigate' ? './' : request;
+  const network = fetch(request, { cache: 'no-cache' }).then(res => {
+    if (res.ok) cache.put(key, res.clone());
+    return res;
+  });
+  const quick = await Promise.race([network.catch(() => null), new Promise(done => setTimeout(done, 2500, null))]);
+  return quick || (await cache.match(key, { ignoreSearch: true })) || network;
+}
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin === 'https://s4.anilist.co') return event.respondWith(cover(request));
+  if (url.origin === location.origin && url.pathname.startsWith(new URL('./', location).pathname)) event.respondWith(shell(request));
+});
