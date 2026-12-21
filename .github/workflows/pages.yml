@@ -16,13 +16,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+          cache: npm
+      - run: npm ci
       - name: Unit tests
         run: node --test tests/*.test.mjs
       - name: Build the site
         run: bash scripts/build.sh _site
       - name: Browser test on a phone-sized screen
         run: |
-          npm install --no-save --no-package-lock playwright@1
           npx playwright install --with-deps chromium
           node tests/smoke.mjs _site shots
       - uses: actions/upload-artifact@v7
@@ -35,8 +36,36 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: bash scripts/build.sh _site
+      - run: npx playwright install --with-deps chromium
+      - name: Sync and security rules on the Firebase emulator
+        run: >
+          npx --yes firebase-tools@16.0.1 emulators:exec --only auth,firestore --project anime-shelf-cid0980
+          "node tests/sync.emulator.mjs && node tests/sync-app.mjs _site shots"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sync-screenshots
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
+
   deploy:
-    needs: test
+    needs: [test, sync]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -47,3 +76,24 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  live:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check the deployed site
+        run: node tests/live.mjs https://cid0980.github.io/anime-shelf/ shots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: live-screenshots
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore

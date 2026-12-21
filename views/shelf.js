@@ -7,6 +7,7 @@ import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
 import { openSearch } from './search.js';
+import { openSync } from './sync.js';
 
 const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Plan to watch', dropped: 'Dropped', check: 'Check posters' };
 const inTab = (e, tab) => tab === 'all' || (tab === 'check' ? needsCheck(e) : e.status === tab);
@@ -45,7 +46,8 @@ function finderLine() {
       h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', false); posters.start(); } }, 'Resume'));
   }
   if (s.running && s.total > 1) {
-    return h('div', { class: 'progress' }, h('span', null, `Finding posters · ${s.done} of ${s.total}`),
+    const minutes = Math.ceil((s.total - s.done) / 22);
+    return h('div', { class: 'progress' }, h('span', null, `Finding posters · ${s.done} of ${s.total}` + (minutes > 1 ? ` · about ${minutes} min` : '')),
       h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', true); posters.stop(); } }, 'Pause'),
       h('i', { style: `width:${Math.round((s.done / s.total) * 100)}%` }));
   }
@@ -71,7 +73,8 @@ export function renderShelf() {
       h('h2', null, 'Start your shelf'),
       h('p', null, 'Bring the list you already keep, or search and add one at a time.'),
       h('button', { class: 'btn primary', onclick: () => openImport() }, 'Paste your list'),
-      h('button', { class: 'text-btn', onclick: () => openSearch() }, 'Search and add')));
+      h('button', { class: 'text-btn', onclick: () => openSearch() }, 'Search and add'),
+      h('button', { class: 'text-btn muted', onclick: () => openSync() }, 'Already synced? Sign in')));
     return;
   }
   const counts = Object.fromEntries(Object.keys(TAB).map(t => [t, list.filter(e => inTab(e, t)).length]));

@@ -64,6 +64,7 @@ button.row:active{background:var(--soft)}
 .after{align-self:flex-start;text-align:left;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
 .quick{display:flex;flex-wrap:wrap;column-gap:20px}
 .text-btn.muted{color:var(--muted)}
+.note.error{color:var(--danger)}
 .have{display:flex;align-items:center;gap:4px;min-height:36px;padding:0 10px;border-radius:999px;color:var(--ok);font-size:13px;font-weight:600}
 .have svg{width:16px;height:16px}
 

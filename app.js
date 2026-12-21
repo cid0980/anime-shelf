@@ -8,6 +8,7 @@ import { openSearch, setupSearch, refreshSearch } from './views/search.js';
 import { renderSeasons, seasonsChanged } from './views/seasons.js';
 import { renderMore } from './views/more.js';
 import { openImport } from './views/importer.js';
+import { startSync, onSyncChange } from './views/sync.js';
 
 const VIEWS = ['shelf', 'seasons', 'more'];
 const TITLES = { shelf: 'Anime Shelf', seasons: 'New seasons', more: 'More' };
@@ -93,6 +94,8 @@ async function start() {
   posters.onProgress(renderProgress);
   posters.onDone((total, missing) => toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found'));
   document.addEventListener('actions', render);
+  onSyncChange(renderMore);
+  startSync();
   render();
   takeShared();
   navigator.storage?.persist?.().catch(() => {});

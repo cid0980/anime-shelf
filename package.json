@@ -1,1 +1,13 @@
-{"type":"module"}
+{
+  "name": "anime-shelf",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "firebase": "13.5.1",
+    "playwright": "1.66.1"
+  }
+}

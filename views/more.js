@@ -9,6 +9,7 @@ import * as posters from '../lib/posters.js';
 import { openImport } from './importer.js';
 import { openDetail } from './detail.js';
 import { backup, chooseBackup, copyText } from './backup.js';
+import { openSync, syncStatus } from './sync.js';
 
 const line = (title, hint, onclick) => h('button', { class: 'line', onclick },
   h('span', null, title, hint ? h('small', null, hint) : null), icon('chevron'));
@@ -28,10 +29,6 @@ function duplicatesSheet() {
     : [h('p', { class: 'note' }, 'No duplicates.')], { tall: true });
 }
 
-let extra = () => null;
-/** Lets the sync module put its own section here. */
-export function setSyncSection(fn) { extra = fn; renderMore(); }
-
 export function renderMore() {
   const view = $('#view-more');
   if (!view || view.hidden) return;
@@ -49,7 +46,8 @@ export function renderMore() {
       tile(t.average ? t.average.toFixed(1) : '–', 'average score')),
     t.genres.length ? h('div', { class: 'genres' }, h('h3', null, 'You watch most'), t.genres.map(([g, n]) =>
       h('div', { class: 'bar-row' }, h('span', null, g), h('span', { class: 'meter' }, h('i', { style: `width:${(n / t.genres[0][1]) * 100}%` })), h('small', null, String(n))))) : '',
-    extra() || '',
+    h('h3', null, 'Sync'),
+    line('Sync across phones', syncStatus(), openSync),
     h('h3', null, 'Your list'),
     line('Add your list', 'Paste a note or choose a file', () => openImport()),
     list.length ? line('Back up to a file', 'Keeps a copy outside the app', backup) : '',
@@ -68,5 +66,5 @@ export function renderMore() {
     installed() ? '' : line('Install on this phone', canPrompt() ? 'Opens like any other app' : '', install),
     h('div', { class: 'setting' }, h('span', null, 'Look'),
       segmented({ auto: 'Auto', light: 'Light', dark: 'Dark' }, prefs.theme, v => { setPref('theme', v); document.dispatchEvent(new Event('theme')); }, 'Look')),
-    h('p', { class: 'note small' }, 'Your shelf is saved on this device. Names are sent to AniList (anilist.co) to find posters and details.'));
+    h('p', { class: 'note small' }, 'Your shelf is saved on this device, and online only if you sign in. Names are sent to AniList (anilist.co) to find posters and details.'));
 }

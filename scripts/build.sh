@@ -8,6 +8,7 @@ cp index.html style.css app.js manifest.webmanifest "$out/"
 cp lib/*.js "$out/lib/"
 cp ui/*.js "$out/ui/"
 cp views/*.js "$out/views/"
+npx --no-install esbuild cloud/firebase.js --bundle --format=esm --minify --legal-comments=eof --target=es2022 --log-level=warning --outfile="$out/vendor/cloud.js"
 cp icons/*.svg "$out/icons/"
 if ! command -v rsvg-convert >/dev/null; then
   sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin >/dev/null
