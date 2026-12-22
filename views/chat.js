@@ -1,6 +1,6 @@
 // Her own page: ask Mahiru whether you have watched something. She answers from the shelf on this
 // phone, and asks AniList only when the name isn't there, or to be sure what you meant.
-import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, toast } from '../ui/dom.js';
+import { h, $, icon, poster, details, iconButton, openSheet, closeSheet, pushLayer, popLayer, toast } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
@@ -570,7 +570,7 @@ function joinAnswer(words, about) {
 }
 
 const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates], ['Suggest something new', () => suggestions()]];
-const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “suggest something”, “anime like Frieren”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
+const help = () => say('face', 'Tap All below to see everything I can do. Or ask in your own words. A name is enough, or “did I watch Frieren?”, “suggest something”, “anime like Frieren”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
 
 const SMALL_TALK = {
   greet: () => `${greeting()}. ${late() ? 'It’s late, you know. ' : ''}What shall I look up for you?`,
@@ -610,6 +610,28 @@ async function handle(text) {
     return;
   }
   return check(name);
+}
+
+// ---- everything she can do
+
+// What is written on each is what can be typed, so the words are learnt along the way.
+// A third value fills the box instead, for the ones that need a name or a number.
+const DEEDS = {
+  'Look up': [['Did I watch…', 'Is it on your list', 'Did I watch '], ['What is…', 'Which anime has a number', 'What is '], ['List…', 'Such as 10 to 50', 'List '], ['How many?', 'Watched so far']],
+  'What next': [['Suggest something', 'New, from what you liked'], ['Anime like…', 'Similar to one you name', 'Anime like '], ['Pick one for me', 'From plan to watch'], ['Any new seasons?', 'Of your anime']],
+  'Your list': [['Last watched', 'The newest one'], ['Top rated', 'By your scores'], ['What am I watching?', 'Not finished yet'], ['Plan to watch list', 'Kept for later']],
+  'Change it': [['Add…', 'As watched', 'Add '], ['Plan to watch…', 'Save for later', 'Plan to watch '], ['Fix my numbers', 'No gaps or repeats'], ['Any duplicates?', 'Saved twice'], ['Join my list', 'Seasons and films']],
+};
+
+function showAll() {
+  const run = (text, fill) => () => {
+    closeSheet();
+    if (!fill) return send(text);
+    input().value = fill;
+    input().focus();
+  };
+  openSheet('What I can do', Object.entries(DEEDS).map(([group, list]) => h('section', { class: 'deeds' }, h('h3', null, group),
+    list.map(([text, hint, fill]) => h('button', { type: 'button', class: 'deed', onclick: run(text, fill) }, h('b', null, text), h('small', null, hint))))));
 }
 
 // ---- the page
@@ -665,4 +687,6 @@ export function setupChat() {
   const quick = [['Did I watch…', start], ...[['Suggest', 5], ['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3], ['Duplicates', 4]]
     .map(([text, i]) => [text, () => ask(EXAMPLES[i][0], EXAMPLES[i][1])])];
   $('#chatQuick').append(...quick.map(([text, run]) => h('button', { type: 'button', class: 'chip', onclick: run }, text)));
+  $('#chatAll').prepend(icon('grid'));
+  $('#chatAll').addEventListener('click', showAll);
 }
