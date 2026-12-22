@@ -1,5 +1,5 @@
 // The online copy: one document per anime under the signed-in person's own shelf.
-import { collection, doc, getDocs, query, where, orderBy, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
+import { collection, doc, getCount, getDocs, query, where, orderBy, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore/lite';
 
 /** Firestore ids can't contain "/". */
 export const docId = id => encodeURIComponent(id).replace(/\./g, '%2E');
@@ -18,6 +18,10 @@ export function createRemote(db, uid) {
         return entry;
       });
       return { entries, cursor: next };
+    },
+    /** How many entries there are online, removed ones included. */
+    async count() {
+      return (await getCount(shelf)).data().count;
     },
     async push(entries) {
       for (let i = 0; i < entries.length; i += 400) {

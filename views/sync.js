@@ -35,6 +35,7 @@ async function run(full) {
   if (running) { again = true; return; }
   if (!navigator.onLine) { state = 'offline'; return changed(); }
   running = true;
+  let behind = false;
   state = 'syncing';
   changed();
   try {
@@ -42,7 +43,11 @@ async function run(full) {
     const saved = await store.getMeta('sync');
     const from = saved?.uid === uid ? saved : { uid, cursor: null };
     const whole = full === true || !from.checked || Date.now() - from.checked > 864e5;
-    const result = await syncOnce(store, cloud.remote(uid), from, s => store.setMeta('sync', whole ? { ...s, checked: Date.now() } : s), whole);
+    const remote = cloud.remote(uid);
+    const result = await syncOnce(store, remote, from, s => store.setMeta('sync', whole ? { ...s, checked: Date.now() } : s), whole);
+    // A phone has been seen to lose entries it had. If more are online than here, read them all again.
+    behind = !whole && await remote.count() > store.everything().length;
+    if (result.received) store.tidyNumbers(); // entries from elsewhere must not leave two with one number
     state = 'idle';
     at = Date.now();
     if (result.received && !prefs.postersPaused) posters.start();
@@ -53,6 +58,7 @@ async function run(full) {
   }
   running = false;
   changed();
+  if (behind) return run(true);
   if (again) { again = false; wait(4000); }
 }
 
