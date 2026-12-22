@@ -25,6 +25,22 @@ test('a long list is settled from the popular anime first, and only the rest is 
   assert.equal(found.get('something nobody watches'), null);
 });
 
+test('a very loose wording is only trusted when what it finds fits the title', async () => {
+  const found = new Map();
+  const answers = {
+    "world's end": [anime(1, 'Arata naru Sekai', { synonyms: ['World\u2019s End'] })],
+    'bunny girl senpai': [anime(2, 'Rascal Does Not Dream of Bunny Girl Senpai')],
+    'Angels of death': [], 'angels of death': [anime(3, 'Angels of Death')],
+  };
+  await findMatches(["world's end harem", 'my bunny girl senpai', 'angel of death'].map(title => ({ title })), {
+    search: async terms => terms.map(t => answers[t] || []),
+    onResult: (item, hit) => found.set(item.title, hit?.media.id ?? null),
+  });
+  assert.equal(found.get("world's end harem"), null);
+  assert.equal(found.get('my bunny girl senpai'), 2);
+  assert.equal(found.get('angel of death'), 3);
+});
+
 test('what is left after a first import is searched at once, without the popular pages', async () => {
   let pages = 0, searched = 0;
   const items = [...Array(105)].map((_, i) => ({ title: `Odd Title ${i}` }));
