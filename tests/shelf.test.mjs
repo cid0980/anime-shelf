@@ -131,3 +131,10 @@ test('a pasted season of something watched is marked under it, however it is spa
   assert.deepEqual(plan.marks.map(m => m.part.id), [2]);
   assert.deepEqual(markParts(plan.marks).after[0].also, [2]);
 });
+
+test('only the closest matches can answer yes', () => {
+  const list = [entry('Mononoke', { n: null, status: 'planned' }), entry('The Morose Mononokean', { n: 451 })];
+  const found = findOnShelf('mononoke', list);
+  assert.equal(found.hits.length, 2);
+  assert.deepEqual(found.best.map(e => e.title), ['Mononoke']);
+});

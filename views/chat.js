@@ -243,8 +243,31 @@ function removing(name) {
   return say('face', 'Tap it, then press Remove. The numbers close up by themselves.', entries.slice(0, 5).map(e => cover(store.get(e.id), entries.length > 1)));
 }
 
+// "attack on titan movie": which films that anime has, and which of them are marked.
+const FILM = /^(?:the )?(.+?) (?:movie|film)s?$/i;
+const SEASONED = /\b(?:season|part|cour) ?\d+\b|\b\d+(?:st|nd|rd|th) season\b/i;
+async function filmsAsked(name) {
+  const film = name.match(FILM);
+  if (!film || lookUp(name, store.all()).kind === 'exact') return false;
+  const { kind, entries } = lookUp(film[1], store.all());
+  if (kind !== 'exact' && kind !== 'partial') return false;
+  const wait = typing();
+  try { await stories.learn([entries[0]]); } catch { /* what is known already will do */ }
+  wait.remove();
+  const e = store.get(entries[0].id);
+  const list = (e.parts || []).filter(p => p.f === 'MOVIE' && p.s !== 'NOT_YET_RELEASED' && p.id !== e.match?.id);
+  if (!list.length) return e.match?.format === 'MOVIE' ? (answer(entries), true) : false; // "Your Name movie": it is the film
+  lastName = film[1];
+  const left = list.filter(p => !isSeen(e, p));
+  const mark = p => () => { addPart(store.get(e.id), p.id); say('face-yes', `Marked “${p.t}”. Your count stays the same.`, cover(store.get(e.id))); };
+  if (!left.length) say('face-yes', lead('Yes!'), list.length === 1 ? `You’ve watched its film, “${list[0].t}”.` : `All ${list.length} of its films are marked as watched.`, cover(e));
+  else say('face-maybe', lead('Hmm…'), list.length === 1 ? `I haven’t marked its film “${left[0].t}” yet. Tap it if you’ve watched it.` : `${list.length - left.length} of its ${list.length} films are marked. Tap one you’ve watched:`, cover(e), options(...left.slice(0, 8).map(p => [p.t, mark(p)])));
+  return true;
+}
+
 async function check(name) {
   lastName = name;
+  if (await filmsAsked(name)) return;
   const { kind, entries, part: named } = lookUp(name, store.all());
   if (kind === 'exact') return answer(entries, null, named);
   if (kind === 'covered') return say('face-yes', lead('Yes!'), 'Your list says you’ve watched all of its seasons.', cover(entries[0]));
@@ -349,8 +372,10 @@ async function add(media, status) {
 
 async function addByName(name, status) {
   lastName = name;
+  if (status === 'watched' && await filmsAsked(name)) return;
   const known = lookUp(name, store.all());
-  if (known.kind === 'exact' || known.kind === 'covered') {
+  // A season named outright is that season, also when the anime's own name is only begun.
+  if (known.kind === 'exact' || known.kind === 'covered' || (known.kind === 'partial' && known.part && SEASONED.test(name))) {
     const e = store.get(known.entries[0].id);
     if (status === 'watched' && known.part && e.status === 'watched' && !isSeen(e, known.part)) {
       addPart(e, known.part.id);

@@ -153,7 +153,7 @@ function renderLocal() {
       recent.length ? h('h3', null, 'Added last') : '', ...recent.map(e => shelfRow(e)));
     return;
   }
-  const { hits, close } = findOnShelf(q, store.all());
+  const { hits, best, close } = findOnShelf(q, store.all());
   const other = !hits.length || close ? knownOnline(q) : null;
   const number = q.match(/^#?(\d+)$/), top = number ? Math.max(0, ...store.all().map(e => e.n || 0)) : 0;
   if (other) {
@@ -163,7 +163,7 @@ function renderLocal() {
     box.replaceChildren(number && Number(number[1]) > top && top ? verdict('no', 'Not yet', `No number ${number[1]}`, `Your numbers go up to ${top}.`)
       : verdict('no', 'Not yet', 'Not on your shelf', 'You can add it below.'));
   } else {
-    const watched = !close && hits.find(e => e.status === 'watched');
+    const watched = !close && best.find(e => e.status === 'watched');
     box.replaceChildren(
       watched ? verdict('yes', 'Yes!', 'You’ve watched this', [watched.n && '#' + watched.n, watched.score && `you gave it ${watched.score}`].filter(Boolean).join(' · '))
         : close ? verdict('maybe', 'Hmm…', 'No exact match. Closest on your shelf:')
