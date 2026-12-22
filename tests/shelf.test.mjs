@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sorted, sectionOf, findOnShelf, duplicateGroups, watchedAll, newSeasons, needsCheck, spelledOut } from '../lib/shelf.js';
-import { planImport, buildImport, textFromFile } from '../lib/import.js';
+import { planImport, buildImport, markParts, textFromFile } from '../lib/import.js';
 import { totals } from '../lib/stats.js';
 
 let added = 0;
@@ -120,4 +120,14 @@ test('a match inside a word is only a maybe, and nicknames keep what follows the
   assert.equal(spelledOut('mha season 3'), 'my hero academia season 3');
   assert.equal(spelledOut('jjk'), 'jujutsu kaisen');
   assert.equal(spelledOut('jjk fans'), null);
+});
+
+test('a pasted season of something watched is marked under it, however it is spaced or cut', () => {
+  const dan = { id: 't:dandadan', title: 'Dandadan', status: 'watched', match: { id: 1 }, parts: [{ id: 2, t: 'DAN DA DAN Season 2', y: 2999, s: 'FINISHED' }] };
+  const jjk = { id: 't:jjk', title: 'Jujutsu Kaisen', status: 'watched', match: { id: 3 }, also: [4], parts: [{ id: 4, t: 'JUJUTSU KAISEN Season 3: The Culling Game', y: 2999, s: 'FINISHED' }] };
+  const plan = planImport('1) Dandadan Season 2\n2) Jujutsu Kaisen Season 3\n3) Pluto', [dan, jjk]);
+  assert.deepEqual(plan.fresh.map(x => x.title), ['Pluto']);
+  assert.equal(plan.already, 1);
+  assert.deepEqual(plan.marks.map(m => m.part.id), [2]);
+  assert.deepEqual(markParts(plan.marks).after[0].also, [2]);
 });

@@ -34,12 +34,13 @@ h1{font-size:24px;font-weight:850;letter-spacing:-.2px;line-height:1.2}
 .top-actions{display:flex}
 body.home{background:var(--bg)}
 body.home header.top{position:relative;isolation:isolate;align-items:flex-start;min-height:calc(286px + env(safe-area-inset-top));padding:calc(18px + env(safe-area-inset-top)) 12px 0 20px;color:#fff6e8;background:#17120c url(art/hero.webp) 70% 0/cover no-repeat}
-body.home header.top:before,body.home header.top:after{content:"";position:absolute;z-index:-1;pointer-events:none}
+body.home header.top:before,body.home header.top:after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:inherit}
 body.home header.top:before{inset:0;background:linear-gradient(105deg,rgba(18,13,9,.72),rgba(18,13,9,.25) 45%,transparent 62%)}
 body.home header.top:after{left:0;right:0;bottom:-1px;height:110px;background:linear-gradient(transparent,var(--bg))}
 :root[data-theme=light] body.home header.top{margin:calc(8px + env(safe-area-inset-top)) 10px 0;padding-top:18px;border-radius:26px}
 :root[data-theme=light] body.home header.top:after{display:none}
 :root[data-theme=light] body.home .ask{padding:0 26px 6px}
+:root[data-theme=light] .ask-bar{box-shadow:0 2px 8px rgba(90,56,12,.16)}
 .petals{position:absolute;inset:0;z-index:-1;display:none;overflow:hidden;border-radius:inherit;pointer-events:none}
 body.home .petals{display:block}
 .petals i{position:absolute;top:-12px;left:var(--x);width:9px;height:7px;border-radius:100% 0 100% 0;background:#ffc4d3;opacity:0;animation:fall var(--t) linear var(--d) infinite}

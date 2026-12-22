@@ -21,6 +21,7 @@ export function restore(data) {
     .filter(e => e && typeof e.id === 'string' && typeof e.title === 'string' && STATUS[e.status]);
   const newer = list.filter(e => { const cur = store.raw(e.id); return !cur || cur.deleted || (e.updated || 0) > (cur.updated || 0); });
   store.write(newer.map(e => ({ ...e, deleted: false })));
+  store.tidyNumbers(); // one removed since the backup comes back with a number that another now has
   closeSheet();
   toast(list.length ? `Restored ${newer.length} from the backup` : 'That file has no shelf in it');
   posters.start();
