@@ -1,8 +1,9 @@
 // One box for both questions: "have I watched it?" (instantly, from the shelf) and "add it" (from AniList).
+import { searchLoosely } from '../lib/finder.js';
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, openSheet, closeSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
 import { group, ownerOf, part, SERIES } from '../lib/franchise.js';
-import { plain, slim, normalize, pickMatch, writtenAs } from '../lib/parse.js';
+import { slim, normalize, pickMatch, writtenAs } from '../lib/parse.js';
 import { findOnShelf, baseTitle, spelledOut, STATUS } from '../lib/shelf.js';
 import { sameName } from '../lib/assistant.js';
 import * as store from '../lib/store.js';
@@ -194,8 +195,7 @@ async function fetchOnline() {
     let stories = cache.get(q.toLowerCase());
     if (!stories) {
       const name = spelledOut(q) || q;
-      let media = await search(plain(name), { signal, related: true });
-      if (!media.length && name.includes(' ')) media = await search(plain(name.slice(0, name.lastIndexOf(' '))), { signal, related: true });
+      const media = await searchLoosely(name, { search, enough: found => found.length > 0, signal, related: true });
       // AniList's order, except that the one most likely meant comes first.
       const best = pickMatch(name, media)?.media.id;
       stories = group(media).sort((a, b) => b.members.some(m => m.id === best) - a.members.some(m => m.id === best));

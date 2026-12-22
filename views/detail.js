@@ -1,7 +1,8 @@
 // One anime: status, your score, a note, its poster.
+import { searchLoosely } from '../lib/finder.js';
 import { h, $, icon, poster, details, FORMAT, segmented, openSheet, closeSheet, flushSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
-import { plain, slim, normalize } from '../lib/parse.js';
+import { slim, normalize } from '../lib/parse.js';
 import { STATUS, watchedAll } from '../lib/shelf.js';
 import { isSeen } from '../lib/franchise.js';
 import * as store from '../lib/store.js';
@@ -126,7 +127,7 @@ function openPosterPicker(id) {
     if (q.length < 2) return results.replaceChildren();
     results.replaceChildren(h('p', { class: 'note' }, 'Searching…'));
     try {
-      const media = await search(plain(q), { signal: controller.signal });
+      const media = await searchLoosely(q, { search, signal: controller.signal });
       results.replaceChildren(...(media.length ? media.map(m => {
         const item = mediaRow(m, null, () => pick({ ...slim(m), sure: true }));
         item.querySelector('.side').replaceChildren(h('button', { class: 'text-btn', onclick: () => pick({ ...slim(m), sure: true }) }, 'Use'));

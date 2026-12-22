@@ -1,5 +1,6 @@
 // Her own page: ask Mahiru whether you have watched something. She answers from the shelf on this
 // phone, and asks AniList only when the name isn't there, or to be sure what you meant.
+import { searchLoosely } from '../lib/finder.js';
 import { h, $, icon, poster, details, iconButton, openSheet, closeSheet, pushLayer, popLayer, toast } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
@@ -157,8 +158,7 @@ export function refreshChat() {
 async function findOnline(name) {
   const term = plain(name), key = term.toLowerCase();
   if (!found.has(key)) {
-    let media = await within(search(term, { limit: 8 }));
-    if (!media.length && term.includes(' ')) media = await within(search(term.slice(0, term.lastIndexOf(' ')), { limit: 8 }));
+    const media = await within(searchLoosely(term, { search, enough: list => list.length > 0, limit: 8 }));
     found.set(key, media);
   }
   return found.get(key);
