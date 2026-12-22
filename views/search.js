@@ -179,10 +179,16 @@ function renderOnline() {
   if (q.length < 2) return box.replaceChildren();
   const manual = h('button', { class: 'text-btn manual', onclick: ev => { addEntry(q, 'watched'); ev.currentTarget.remove(); renderLocal(); } }, `Add “${q}” as typed`);
   if (!online || online.q !== q) return box.replaceChildren(h('h3', null, 'Online'), h('p', { class: 'note' }, 'Searching…'));
+  const number = /^#?\d+$/.test(q);
+  if (number && !online.stories.length && !online.error) return box.replaceChildren();
+  // With AniList's answer and the list's own "Yes!" both there, adding the words as typed would only make a double.
+  const { hits, close } = findOnShelf(q, store.all());
+  const listed = !close && online.stories.length > 0 && hits.some(e => e.status === 'watched');
   box.replaceChildren(h('h3', null, 'Online'),
     online.error ? h('p', { class: 'note' }, online.error) : online.stories.length ? '' : h('p', { class: 'note' }, 'No anime found by that name.'),
     ...oneEach(online.stories || []).map(storyRow),
-    store.findTitle(q) ? '' : manual);
+    // A number is a question about the list ("797"), not a name to add.
+    store.findTitle(q) || number || listed ? '' : manual);
 }
 
 async function fetchOnline() {

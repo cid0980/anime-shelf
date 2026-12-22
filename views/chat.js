@@ -12,7 +12,8 @@ import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import * as stories from '../lib/stories.js';
 import { openDetail } from './detail.js';
-import { prefs } from '../ui/prefs.js';
+import { prefs, setPref } from '../ui/prefs.js';
+import { renderShelf } from './shelf.js';
 import { openImport } from './importer.js';
 import { joinNow, joinSheet, waiting } from './join.js';
 import { duplicatesSheet } from './more.js';
@@ -486,7 +487,12 @@ async function released(name) {
   try { await stories.learn([entries[0]]); } catch { /* what is known already will do */ }
   wait.remove();
   const e = store.get(entries[0].id);
-  if (!e.parts) return check(name);
+  if (!e.parts) {
+    // Without a match (not found, or still waiting its turn) nothing is known of its films and seasons.
+    if (!e.match) return say('face-maybe', e.tried ? `I couldn’t find “${e.title}” on AniList, so I can’t tell.` : `I haven’t looked up “${e.title}” yet, so I can’t tell. Ask me again once it has its poster.`, cover(e));
+    if (film && e.match?.sure && e.match.format !== 'MOVIE') return say('face', `I don’t know of a film of “${e.title}”.`, cover(e));
+    return check(name);
+  }
   if (base !== name) {
     // "movie" means the newest film of it.
     const p = film ? (e.parts || []).filter(x => x.f === 'MOVIE').sort((a, b) => (b.y || 9999) - (a.y || 9999) || b.id - a.id)[0] : partNamed(e, name);
@@ -568,6 +574,14 @@ async function seasons() {
 }
 
 // ---- parts of the list
+
+const ORDERS = { az: 'by name, A to Z', score: 'by your score', year: 'by release year', new: 'with the newest number first', old: 'with the oldest number first' };
+function sortShelf(by) {
+  if (!by) return say('face', 'In which order?', options(...Object.entries({ az: 'By name', new: 'Newest first', score: 'By score', year: 'By year' }).map(([key, text]) => [text, () => sortShelf(key)])));
+  setPref('sort', by);
+  renderShelf();
+  return say('face-yes', `Done. Your shelf is now in order ${ORDERS[by]}.`, toPage('Open Shelf', 'shelf'));
+}
 
 const PAGE = 50;
 const rows = list => h('ol', { class: 'rows' }, list.map(e => h('li', null, h('button', { type: 'button', onclick: () => openDetail(e.id) },
@@ -710,6 +724,7 @@ async function handle(text) {
   if (intent === 'help') return help();
   if (intent === 'count') return count();
   if (intent === 'films') return films();
+  if (intent === 'sort') return sortShelf(asked.by);
   if (intent === 'year') return fromYear(asked.year);
   if (intent === 'out') return name || lastName ? released(name || lastName) : say('face', 'Which anime do you mean?');
   if (intent === 'wipe') return say('face', 'I won’t wipe your list from a message, so nothing is lost by a slip. To take one off, open it and press Remove.');
