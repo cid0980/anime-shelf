@@ -118,3 +118,13 @@ test('parts saved separately are joined under the first number', () => {
   assert.deepEqual(keep.also, [12]);
   assert.deepEqual(gone.map(e => e.match.id), [12]);
 });
+
+test('without the first season on the list, the series names the entry, not a film', () => {
+  const saved = (title, id) => entry(title, id, { parts: story([1, 2, 3]), match: { id, year: by(id).seasonYear, format: by(id).format, sure: true } });
+  const list = [saved('Naruto the Movie: Legend of the Stone of Gelel', 3), saved('Naruto: Shippuden', 2)];
+  const { keep, gone } = join(list);
+  assert.equal(keep.title, 'Naruto: Shippuden');
+  assert.equal(keep.match.id, 2);
+  assert.deepEqual(keep.also, [3]);
+  assert.deepEqual(gone.map(e => e.match.id), [3]);
+});
