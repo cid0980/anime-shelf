@@ -105,7 +105,7 @@ test('a season or film counts as the anime it belongs to', () => {
 });
 
 test('short forms and numbers', () => {
-  assert.deepEqual(found('opm'), ['close', 'One Punch Man']);
+  assert.deepEqual(found('opm'), ['exact', 'One Punch Man']);
   assert.equal(lookUp('86', [...list, entry('86: Eighty-Six')]).entries[0].title, '86: Eighty-Six');
   assert.equal(lookUp('number 3', list).kind, 'none'); // "number" is stripped before the shelf is asked
   assert.deepEqual(understand('what is number 3?'), { intent: 'number', n: 3 });
@@ -185,10 +185,37 @@ test('everyday sentences are requests, not titles', () => {
   for (const text of ['what do i plan to watch', 'what’s left to watch', 'what did i plan to watch?']) asked(text, { intent: 'list', status: 'planned' });
   for (const text of ['my favourites', 'which did i rate 10?', 'what did i rate highest']) asked(text, { intent: 'list', top: true });
   for (const text of ['any gaps in my numbers?', 'is any number missing', 'fix my number gaps']) asked(text, { intent: 'renumber' });
-  asked('what did i watch yesterday?', { intent: 'last' });
+  asked('what did i watch yesterday?', { intent: 'day', day: 'yesterday' });
   asked('remove Naruto from my list', { intent: 'remove', name: 'naruto' });
   asked('I’m watching Frieren now', { intent: 'add', status: 'watching', name: 'Frieren' });
   asked('i dropped Bleach', { intent: 'add', status: 'dropped', name: 'Bleach' });
   asked('add Frieren to watching', { intent: 'add', status: 'watching', name: 'Frieren' });
   assert.notEqual(understand('i am watching it').intent, 'add');
+});
+
+test('nicknames, films, finding by a word, and "the one with"', () => {
+  const list = [{ id: 'a', title: 'my hero academia', n: 6, status: 'watched', match: null }];
+  assert.equal(lookUp('mha', list).kind, 'exact');
+  assert.deepEqual(understand('how many movies'), { intent: 'films' });
+  assert.deepEqual(understand('which anime has a slime?'), { intent: 'find', what: 'slime' });
+  assert.deepEqual(understand('show my romance anime'), { intent: 'find', what: 'romance' });
+  assert.equal(understand('show me my anime').intent, 'list');
+  assert.equal(understand('did i watch the one with the death note').name, 'death note');
+});
+
+test('counting, years, releases and wiping are questions, not titles', () => {
+  const asked = (text, want) => assert.deepEqual(understand(text), want, text);
+  asked('who are you?', { intent: 'who' });
+  asked('delete everything', { intent: 'wipe' });
+  asked('clear my list', { intent: 'wipe' });
+  asked('how many do i have', { intent: 'count' });
+  asked('how many in 2024', { intent: 'year', year: 2024 });
+  asked('anime from 2019', { intent: 'year', year: 2019 });
+  asked('how many are dropped', { intent: 'list', status: 'dropped' });
+  asked('is jjk season 3 out?', { intent: 'out', name: 'jjk season 3' });
+  asked('is there a season 2 of dandadan', { intent: 'out', name: 'dandadan season 2' });
+  asked('any new seasons of jjk', { intent: 'out', name: 'jjk' });
+  asked('frieren next season', { intent: 'out', name: 'frieren' });
+  asked('any new seasons?', { intent: 'seasons' });
+  assert.equal(understand('tell me about frieren').name, 'frieren');
 });

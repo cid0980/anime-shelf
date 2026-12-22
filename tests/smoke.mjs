@@ -334,6 +334,7 @@ if (await later.getByRole('button', { name: 'I watched it' }).count()) {
 }
 
 // A phone slow to open its database still shows the list at once, and takes a change made meanwhile.
+await two.waitForTimeout(1700); // the spare copy it starts from is written shortly after a change
 const slow = await two.context().newPage();
 slow.on('pageerror', e => errors.push(e.message));
 await slow.addInitScript(() => {

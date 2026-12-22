@@ -3,7 +3,8 @@ import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, openSheet
 import { search } from '../lib/anilist.js';
 import { group, ownerOf, part, SERIES } from '../lib/franchise.js';
 import { plain, slim, normalize, pickMatch, writtenAs } from '../lib/parse.js';
-import { findOnShelf, baseTitle, STATUS } from '../lib/shelf.js';
+import { findOnShelf, baseTitle, spelledOut, STATUS } from '../lib/shelf.js';
+import { sameName } from '../lib/assistant.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
@@ -76,7 +77,7 @@ const statusLine = e => details(e.match, [e.n && '#' + e.n, STATUS[e.status]]);
 /** The part a search word found, when the entry's own name doesn't have it. */
 function partFound(e, q) {
   const words = normalize(q).split(' ').filter(Boolean);
-  const has = names => { const text = normalize(names.filter(Boolean).join(' ')); return words.length > 0 && words.every(w => text.includes(w)); };
+  const has = names => { const have = normalize(names.filter(Boolean).join(' ')).split(' '); return words.length > 0 && words.every(w => have.some(x => x.startsWith(w))); };
   return has([e.title, e.match?.en, e.match?.ro]) ? null : e.parts?.find(p => has([p.t, p.r])) || null;
 }
 
@@ -88,8 +89,8 @@ export function shelfRow(e, q = '') {
     h('span', { class: 'side chevron' }, icon('chevron')));
 }
 
-export function mediaRow(media, extraLine, onOpen, members = [media]) {
-  const m = slim(media), name = m.en || m.ro;
+export function mediaRow(media, extraLine, onOpen, members = [media], shown = null) {
+  const m = shown || slim(media), name = m.en || m.ro;
   const side = h('span', { class: 'side actions' });
   const add = status => { addEntry(name, status, { ...m, sure: true }, members.map(part)); fill(); };
   const fill = () => {
@@ -100,7 +101,7 @@ export function mediaRow(media, extraLine, onOpen, members = [media]) {
         iconButton('plus', `Add ${name} as watched`, () => add('watched'), 'add')]));
   };
   fill();
-  return h('div', { class: 'row result', 'data-media': m.id },
+  return h('div', { class: 'row result', 'data-media': media.id },
     h('button', { class: 'open', onclick: onOpen || (() => openPreview(media, members)) },
       poster({ title: name, match: m }),
       h('span', { class: 'text' },
@@ -115,7 +116,21 @@ export function storyRow({ main, members }) {
   const count = test => members.filter(test).length;
   const series = count(x => SERIES.has(x.format)), films = count(x => x.format === 'MOVIE');
   const inside = [series > 1 && 'seasons', films && (series ? 'films' : films > 1 && 'films')].filter(Boolean);
-  return mediaRow(main, inside.length ? h('span', { class: 'meta one' }, `One anime with its ${inside.join(' and ')}`) : null, null, members);
+  // On the shelf it goes by the name it has there: a search for season 3 may not bring season 1 along.
+  const known = shelfEntryFor(members)?.match;
+  return mediaRow(main, inside.length ? h('span', { class: 'meta one' }, `One anime with its ${inside.join(' and ')}`) : null, null, members, known?.sure ? known : null);
+}
+
+/** One row for one anime on the shelf, however many of its seasons the search brought back. */
+function oneEach(stories) {
+  const rows = new Map();
+  for (const story of stories) {
+    const key = shelfEntryFor(story.members)?.id || story;
+    const row = rows.get(key);
+    if (row) row.members.push(...story.members.filter(m => !row.members.some(x => x.id === m.id)));
+    else rows.set(key, { ...story, members: [...story.members] });
+  }
+  return [...rows.values()];
 }
 
 // She answers with her face: yes, not yet, or not quite. One picture of each, reused while typing.
@@ -123,6 +138,12 @@ const faces = {};
 const face = name => faces[name] ||= h('img', { src: `art/${name}.webp`, alt: '' });
 const verdict = (name, lead, text, more) => h('div', { class: 'verdict ' + name }, face(name),
   h('div', null, h('span', { class: 'lead' }, lead), h('strong', null, text), more ? h('small', null, more) : null));
+
+/** The list didn't know what was typed, but AniList does, and the list has it under a name of its own. */
+function knownOnline(q) {
+  const story = online?.q === q && online.stories?.[0];
+  return story && story.members.some(m => sameName(q, m)) ? shelfEntryFor(story.members) : null;
+}
 
 function renderLocal() {
   const q = query(), box = $('#local');
@@ -133,8 +154,14 @@ function renderLocal() {
     return;
   }
   const { hits, close } = findOnShelf(q, store.all());
-  if (!hits.length) {
-    box.replaceChildren(verdict('no', 'Not yet', 'Not on your shelf', 'You can add it below.'));
+  const other = !hits.length || close ? knownOnline(q) : null;
+  const number = q.match(/^#?(\d+)$/), top = number ? Math.max(0, ...store.all().map(e => e.n || 0)) : 0;
+  if (other) {
+    box.replaceChildren(other.status === 'watched' ? verdict('yes', 'Yes!', 'You’ve watched this', other.n && '#' + other.n)
+      : verdict('maybe', 'Not quite', 'On your shelf, not marked watched', STATUS[other.status]), shelfRow(other));
+  } else if (!hits.length) {
+    box.replaceChildren(number && Number(number[1]) > top && top ? verdict('no', 'Not yet', `No number ${number[1]}`, `Your numbers go up to ${top}.`)
+      : verdict('no', 'Not yet', 'Not on your shelf', 'You can add it below.'));
   } else {
     const watched = !close && hits.find(e => e.status === 'watched');
     box.replaceChildren(
@@ -153,7 +180,7 @@ function renderOnline() {
   if (!online || online.q !== q) return box.replaceChildren(h('h3', null, 'Online'), h('p', { class: 'note' }, 'Searching…'));
   box.replaceChildren(h('h3', null, 'Online'),
     online.error ? h('p', { class: 'note' }, online.error) : online.stories.length ? '' : h('p', { class: 'note' }, 'No anime found by that name.'),
-    ...(online.stories || []).map(storyRow),
+    ...oneEach(online.stories || []).map(storyRow),
     store.findTitle(q) ? '' : manual);
 }
 
@@ -166,10 +193,11 @@ async function fetchOnline() {
   try {
     let stories = cache.get(q.toLowerCase());
     if (!stories) {
-      let media = await search(plain(q), { signal, related: true });
-      if (!media.length && q.includes(' ')) media = await search(plain(q.slice(0, q.lastIndexOf(' '))), { signal, related: true });
+      const name = spelledOut(q) || q;
+      let media = await search(plain(name), { signal, related: true });
+      if (!media.length && name.includes(' ')) media = await search(plain(name.slice(0, name.lastIndexOf(' '))), { signal, related: true });
       // AniList's order, except that the one most likely meant comes first.
-      const best = pickMatch(q, media)?.media.id;
+      const best = pickMatch(name, media)?.media.id;
       stories = group(media).sort((a, b) => b.members.some(m => m.id === best) - a.members.some(m => m.id === best));
       cache.set(q.toLowerCase(), stories);
     }
@@ -178,7 +206,7 @@ async function fetchOnline() {
     if (err.name === 'AbortError') return;
     online = { q, stories: [], error: navigator.onLine ? 'AniList didn’t answer. Try again in a minute.' : 'You’re offline: your shelf still searches, new posters can’t load.' };
   }
-  if (!signal.aborted && open) renderOnline();
+  if (!signal.aborted && open) { renderLocal(); renderOnline(); }
 }
 
 function changed() {

@@ -4,8 +4,8 @@ import { h, $, icon, poster, details, iconButton, openSheet, closeSheet, pushLay
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight, writtenAs } from '../lib/parse.js';
-import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
-import { duplicateGroups, newSeasons, sorted, STATUS, tidyPlan } from '../lib/shelf.js';
+import { greeting, isRequest, isTitle, lookUp, partNamed, sameName, understand, withoutSeason } from '../lib/assistant.js';
+import { duplicateGroups, findOnShelf, newSeasons, sorted, spelledOut, STATUS, tidyPlan } from '../lib/shelf.js';
 import { suggest } from '../lib/suggest.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
@@ -209,14 +209,14 @@ function answer(entries, line, named) {
 }
 
 /** The question named one season or film of an anime on the list. */
-function aboutPart(e, p, more = []) {
+function aboutPart(e, p, more = [], line = '') {
   if (p.s === 'NOT_YET_RELEASED') return say('face-maybe', lead('Not yet'), `“${p.t}” isn’t out yet. I’ll watch for it along with “${e.title}”.`, cover(e), more);
   if (e.status === 'watched' && isSeen(e, p)) return say('face-yes', lead('Yes!'), `“${p.t}” is part of “${e.title}”, and that’s on your list.`, cover(e), more);
   pending = {
     yes: () => { addPart(e, p.id); say('face-yes', 'Then I’ve marked it. Your count stays the same, it’s one anime.', cover(store.get(e.id))); },
     no: () => say('face', 'All right. It will wait for you in Seasons.'),
   };
-  return say('face-maybe', lead('Hmm…'), `“${e.title}” is on your list, but I haven’t marked “${p.t}” yet. Have you watched it?`, cover(e),
+  return say('face-maybe', lead('Hmm…'), line ? `${line} I haven’t marked it for you yet. Have you watched it?` : `“${e.title}” is on your list, but I haven’t marked “${p.t}” yet. Have you watched it?`, cover(e),
     options(['Yes, I have', pending.yes], ['Not yet', pending.no]), more);
 }
 
@@ -423,8 +423,69 @@ function latest() {
   return say('face-yes', 'This is the latest one on your list.', cover(e));
 }
 
+/** The list knows when something was added to it, not when it was watched. */
+function onDay(day) {
+  const from = new Date().setHours(0, 0, 0, 0) - (day === 'yesterday' ? 864e5 : 0);
+  const list = store.all().filter(e => e.status === 'watched' && e.added >= from && e.added < from + 864e5);
+  if (list.length) return page(sorted(list, 'new'), `You added ${list.length} ${day}:`);
+  say('face', `Nothing was added ${day}.`);
+  return latest();
+}
+
 async function newOnes() {
   return newSeasons(store.all(), new Set((await store.getMeta('hiddenSeasons')) || []));
+}
+
+// Films that are anime of their own, and those counted inside the series they belong to.
+function films() {
+  const list = store.all();
+  const alone = list.filter(e => e.status === 'watched' && e.match?.format === 'MOVIE').length;
+  const inside = list.reduce((n, e) => n + (e.parts || []).filter(p => p.f === 'MOVIE' && p.id !== e.match?.id && isSeen(e, p)).length, 0);
+  return say('face', `You’ve watched ${alone} films on their own, and about ${inside} more that are counted inside their series.`);
+}
+
+function fromYear(year) {
+  const list = store.all().filter(e => e.status === 'watched' && e.match?.year === year);
+  if (!list.length) return say('face', `I don’t see anything from ${year} on your list.`);
+  return page(sorted(list, 'new'), `${list.length} you’ve watched came out in ${year}:`);
+}
+
+/** Whether a season is out, or what else there is of one anime. */
+async function released(name) {
+  const film = name.match(/^(.+?) (?:movie|film)$/i);
+  const base = film ? film[1] : withoutSeason(name) || name;
+  const { kind, entries } = lookUp(base, store.all());
+  if (kind !== 'exact' && kind !== 'partial') return check(name);
+  lastName = base;
+  const wait = typing();
+  try { await stories.learn([entries[0]]); } catch { /* what is known already will do */ }
+  wait.remove();
+  const e = store.get(entries[0].id);
+  if (!e.parts) return check(name);
+  if (base !== name) {
+    // "movie" means the newest film of it.
+    const p = film ? (e.parts || []).filter(x => x.f === 'MOVIE').sort((a, b) => (b.y || 9999) - (a.y || 9999) || b.id - a.id)[0] : partNamed(e, name);
+    if (!p && film) return say('face', `I don’t know of a film of “${e.title}”.`, cover(e));
+    if (!p) return say('face-maybe', `I can’t tell which part of “${e.title}” that is. Open it to see the ones I know.`, cover(e));
+    if (p.s === 'NOT_YET_RELEASED') return say('face-maybe', lead('Not yet'), `“${p.t}” isn’t out yet${p.y ? `, it’s expected in ${p.y}` : ''}.`, cover(e));
+    const line = `“${p.t}” ${p.s === 'RELEASING' ? 'is airing now' : 'is out'}.`;
+    return isSeen(e, p) ? say('face-yes', lead('Yes!'), `${line} You’ve watched it.`, cover(e)) : aboutPart(e, p, [], line);
+  }
+  const fresh = newSeasons([e], new Set((await store.getMeta('hiddenSeasons')) || []));
+  if (!fresh.length) return say('face', `I don’t know of anything more of “${e.title}” that you haven’t seen.`, cover(e));
+  const out = fresh.filter(x => x.part.s !== 'NOT_YET_RELEASED');
+  return say(out.length ? 'face-yes' : 'face-maybe', out.length ? `There’s more of “${e.title}” that you haven’t marked:` : `Nothing new of “${e.title}” is out yet, but this is coming:`, (out.length ? out : fresh).slice(0, 4).map(partCard));
+}
+
+/** By genre if the word is one, else by the words in the names. */
+function find(what) {
+  const all = store.all();
+  const genre = normalize({ romantic: 'romance', funny: 'comedy', scifi: 'sci fi' }[what] || what);
+  const of = all.filter(e => e.match?.genres?.some(g => normalize(g) === genre));
+  if (of.length) return page(sorted(of, 'new'), `${of.length} of your anime are ${what}:`);
+  const { hits, close } = findOnShelf(what, all);
+  if (hits.length && !close) return page(hits, hits.length === 1 ? 'I found this one:' : `${hits.length} with “${what}” in the name:`);
+  return say('face-maybe', `I don’t find “${what}” in any name on your list.`);
 }
 
 async function pick() {
@@ -434,7 +495,7 @@ async function pick() {
     picked = e.id;
     return say('face', 'How about this one? You kept it on your plan-to-watch list.', cover(e), planned.length > 1 ? options(['Another one', pick]) : null);
   }
-  const list = await newOnes();
+  const list = (await newOnes()).filter(x => x.part.s !== 'NOT_YET_RELEASED');
   if (list.length) return say('face', 'Your plan-to-watch list is empty, but there’s something new in a story you know.', partCard(anyOf(list)));
   return suggestions();
 }
@@ -605,12 +666,17 @@ const SMALL_TALK = {
   thanks: () => 'You’re very welcome. I’m always happy to help.',
   bye: () => (late() ? 'Good night. Sleep well, please.' : 'See you soon. Take care of yourself, okay?'),
   howareyou: () => 'I’m well, thank you for asking. And you? Have you eaten properly today?',
+  who: () => 'I’m Mahiru. I look after your anime list: ask me whether you’ve watched something, or what to watch next.',
   compliment: () => 'Th-thank you… you’ll make me shy. Shall we get back to your list?',
 };
 
+// "jjk" is "jujutsu kaisen" from here on, unless something on the list is written that way.
+const meant = s => (s && !store.all().some(e => tight(e.title) === tight(s)) && spelledOut(s)) || s;
+
 async function handle(text) {
   const asked = understand(text);
-  const { intent, name, status, parts } = asked;
+  const { intent, status } = asked;
+  const name = meant(asked.name), parts = asked.parts?.map(meant);
   const waiting = pending;
   pending = null;
   if (intent === 'yes') return waiting ? waiting.yes() : say('face', 'Hm? Yes to what, I wonder. Ask me about an anime.');
@@ -618,7 +684,13 @@ async function handle(text) {
   if (SMALL_TALK[intent]) return say(intent === 'compliment' ? 'face-maybe' : 'face', SMALL_TALK[intent]());
   if (intent === 'help') return help();
   if (intent === 'count') return count();
+  if (intent === 'films') return films();
+  if (intent === 'year') return fromYear(asked.year);
+  if (intent === 'out') return name || lastName ? released(name || lastName) : say('face', 'Which anime do you mean?');
+  if (intent === 'wipe') return say('face', 'I won’t wipe your list from a message, so nothing is lost by a slip. To take one off, open it and press Remove.');
+  if (intent === 'find') return find(asked.what);
   if (intent === 'last') return latest();
+  if (intent === 'day') return onDay(asked.day);
   if (intent === 'pick') return pick();
   if (intent === 'suggest') return suggestions(name);
   if (intent === 'seasons') return seasons();
@@ -646,7 +718,7 @@ async function handle(text) {
 // What is written on each is what can be typed, so the words are learnt along the way.
 // A third value fills the box instead, for the ones that need a name or a number.
 const DEEDS = {
-  'Look up': [['Did I watch…', 'Is it on your list', 'Did I watch '], ['What is…', 'Which anime has a number', 'What is '], ['List…', 'Such as 10 to 50', 'List '], ['How many?', 'Watched so far']],
+  'Look up': [['Did I watch…', 'Is it on your list', 'Did I watch '], ['What is…', 'Which anime has a number', 'What is '], ['Which anime has…', 'A word or a genre', 'Which anime has '], ['List…', 'Such as 10 to 50', 'List '], ['How many?', 'Watched so far']],
   'What next': [['Suggest something', 'New, from what you liked'], ['Anime like…', 'Similar to one you name', 'Anime like '], ['Pick one for me', 'From plan to watch'], ['Any new seasons?', 'Of your anime']],
   'Your list': [['Last watched', 'The newest one'], ['Top rated', 'By your scores'], ['What am I watching?', 'Not finished yet'], ['Plan to watch list', 'Kept for later']],
   'Change it': [['Add…', 'As watched', 'Add '], ['Plan to watch…', 'Save for later', 'Plan to watch '], ['Fix my numbers', 'No gaps or repeats'], ['Any duplicates?', 'Saved twice'], ['Join my list', 'Seasons and films']],

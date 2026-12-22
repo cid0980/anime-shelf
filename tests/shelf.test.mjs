@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sorted, sectionOf, findOnShelf, duplicateGroups, watchedAll, newSeasons, needsCheck } from '../lib/shelf.js';
+import { sorted, sectionOf, findOnShelf, duplicateGroups, watchedAll, newSeasons, needsCheck, spelledOut } from '../lib/shelf.js';
 import { planImport, buildImport, textFromFile } from '../lib/import.js';
 import { totals } from '../lib/stats.js';
 
@@ -100,4 +100,24 @@ test('a season or film of something watched is not a new anime when a list is im
   assert.deepEqual(plan.fresh.map(x => x.title), ['Naruto Next']);
   // Only planned to watch, so none of it is there yet.
   assert.equal(planImport('Naruto Shippuden', [{ ...naruto, status: 'planned' }]).already, 0);
+});
+
+test('the anime itself comes first, words are not gathered from different films, and nicknames work', () => {
+  const boruto = entry('boruto', { n: 4, match: match(1, 'Boruto: Naruto Next Generations') });
+  const naruto = entry('Naruto shippuden', { n: 2, match: match(2, 'Naruto: Shippuden'), parts: [{ id: 3, t: 'Naruto' }] });
+  assert.equal(findOnShelf('naruto', [boruto, naruto]).hits[0].title, 'Naruto shippuden');
+  const piece = entry('One piece', { n: 1, parts: [{ id: 5, t: 'One Piece: Blue Sea' }, { id: 6, t: 'One Piece: Locked Room' }] });
+  const lock = entry('Blue Lock', { n: 23 });
+  assert.deepEqual(findOnShelf('blue lock', [piece, lock]).hits.map(e => e.title), ['Blue Lock']);
+  const jjk = entry('Jujutsu Kaisen', { n: 10 });
+  assert.equal(findOnShelf('jjk', [piece, jjk]).hits[0].title, 'Jujutsu Kaisen');
+});
+
+test('a match inside a word is only a maybe, and nicknames keep what follows them', () => {
+  const roll = entry('roll over and die', { n: 747, match: match(1, 'Roll Over and Die: My Cursed Sword!', { ro: 'Yuusha Party wo Tsuihou' }) });
+  assert.deepEqual(findOnShelf('sword art', [roll]).hits, []);
+  assert.ok(findOnShelf('arty', [roll]).close || !findOnShelf('arty', [roll]).hits.length);
+  assert.equal(spelledOut('mha season 3'), 'my hero academia season 3');
+  assert.equal(spelledOut('jjk'), 'jujutsu kaisen');
+  assert.equal(spelledOut('jjk fans'), null);
 });
