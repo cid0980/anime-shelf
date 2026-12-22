@@ -5,6 +5,7 @@ export function shelf() {
   const entries = new Map();
   return {
     raw: id => entries.get(id) || null,
+    drop: id => entries.delete(id), // as if the device had lost it
     everything: () => [...entries.values()],
     all: () => [...entries.values()].filter(e => !e.deleted),
     write(list, { stamp = true, derived = false } = {}) {
@@ -19,5 +20,5 @@ export const entry = (id, extra = {}) => ({ id: 't:' + id, title: id, n: null, s
 export function device(remote, syncOnce, uid = 'me') {
   const local = shelf();
   let state = { uid, cursor: null };
-  return { local, sync: () => syncOnce(local, remote, state, s => { state = s; }), put: e => local.write([e]), get: id => local.raw('t:' + id) };
+  return { local, sync: full => syncOnce(local, remote, state, s => { state = s; }, full), put: e => local.write([e]), get: id => local.raw('t:' + id) };
 }

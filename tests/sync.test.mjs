@@ -97,3 +97,22 @@ test('what the app looks up by itself never beats an edit made on another phone'
   await a.sync();
   assert.deepEqual(a.get('naruto').parts, [{ id: 2 }]);
 });
+
+test('a full check brings back what a device is missing, and sends what the online copy lacks', async () => {
+  const [a, b, c] = two();
+  a.put(entry('one'));
+  a.put(entry('two'));
+  await a.sync();
+  await b.sync();
+  // The device lost an entry it had already received, and the online copy lost another.
+  await b.local.drop('t:one');
+  c.docs.delete('t:two');
+  await b.sync();
+  assert.equal(b.local.all().length, 1, 'an ordinary round only looks at what is new');
+  await b.sync(true);
+  assert.equal(b.local.all().length, 2);
+  assert.ok(c.docs.has('t:two'));
+  const sent = c.pushed();
+  await b.sync(true);
+  assert.equal(c.pushed(), sent, 'nothing is sent when both already match');
+});

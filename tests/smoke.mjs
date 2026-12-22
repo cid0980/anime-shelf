@@ -9,7 +9,13 @@ import { URL_, serve, standIn } from './helpers.mjs';
 const [site = '_site', shots = 'shots'] = process.argv.slice(2);
 // Set to stand for a half-arrived update: the server then has a module the kept copy doesn't match.
 let halfNew = false;
-const server = await serve(site, (path, body) => (halfNew && path === '/views/more.js' ? 'export const nothing = 1;' : body));
+let next = 0; // set to publish a newer version
+const server = await serve(site, (path, body) => {
+  if (halfNew && path === '/views/more.js') return 'export const nothing = 1;';
+  if (next && path === '/sw.js') return String(body).replace(/const VERSION = '[^']*'/, `const VERSION = 'next${next}'`);
+  if (next && path === '/index.html') return String(body).replace('<title>', `<title>v${next} `);
+  return body;
+});
 await mkdir(shots, { recursive: true });
 
 const browser = await chromium.launch();
@@ -197,6 +203,10 @@ await say('Can list 2 to 4 from list');
 const some = await answer('numbers 2 to 4');
 assert.equal(await some.locator('.rows li').count(), 3);
 await shot('14d-chat-list');
+await say('what is 3');
+const third = await answer('Number 3 is');
+assert.match(await third.locator('.cover').textContent(), /#3/);
+await shot('14f-chat-number');
 await say('Can you check for duplicate names?');
 await answer(/twice|in parts/);
 await shot('14e-chat-duplicates');
@@ -287,6 +297,23 @@ await live.setOffline(true);
 await offline.reload();
 await offline.getByRole('heading', { name: 'Start your shelf' }).waitFor();
 await offline.waitForFunction(() => document.querySelector('.welcome img').naturalWidth > 0); // the picture is kept too
+
+// A newer version takes over by itself, but not while something is typed.
+const fresh = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
+const lookAgain = () => fresh.evaluate(() => navigator.serviceWorker.getRegistration().then(r => { r.update(); }));
+await fresh.goto(URL_);
+await fresh.waitForFunction(() => navigator.serviceWorker.controller);
+next = 1;
+await lookAgain();
+await fresh.waitForFunction(() => document.title.startsWith('v1 '));
+await fresh.getByRole('heading', { name: 'Start your shelf' }).waitFor();
+await fresh.locator('.nav').getByRole('button', { name: 'Search' }).click();
+await fresh.locator('#q').fill('mushishi');
+next = 2;
+await lookAgain();
+await fresh.getByText('A new version is ready.').waitFor();
+assert.match(await fresh.title(), /^v1 /);
+next = 0;
 
 const broken = await (await browser.newContext({ ...phone })).newPage();
 halfNew = true;

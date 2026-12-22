@@ -3,7 +3,7 @@
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
-import { plain, slim, pickMatch } from '../lib/parse.js';
+import { normalize, plain, slim, pickMatch } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, newSeasons, sorted, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
@@ -321,11 +321,25 @@ async function addByName(name, status) {
     mediaCard(top), options(['Yes, add it', pending.yes], ['No, not that one', pending.no]));
 }
 
+// Why the last number on the list and the count can differ.
+function numbering(list) {
+  const times = new Map();
+  for (const e of list) if (e.n) times.set(e.n, (times.get(e.n) || 0) + 1);
+  if (!times.size) return null;
+  const top = Math.max(...times.keys()), unused = [], twice = [];
+  for (let n = 1; n <= top; n++) if (!times.has(n)) unused.push(n); else if (times.get(n) > 1) twice.push(n);
+  if (!unused.length && !twice.length) return null;
+  const some = a => a.length > 4 ? `${a.slice(0, 4).join(', ')} and ${a.length - 4} more` : a.join(', ');
+  const why = [unused.length && `${some(unused)} ${unused.length === 1 ? 'is' : 'are'} not used`, twice.length && `${some(twice)} ${twice.length === 1 ? 'is' : 'are'} used twice`];
+  return `Your numbers go up to ${top}: ${why.filter(Boolean).join(', and ')}.`;
+}
+
 function count() {
   const list = store.all();
   const watched = list.filter(e => e.status === 'watched').length;
   const planned = list.filter(e => e.status === 'planned').length;
   return say('face', `You’ve watched ${watched} anime so far.`,
+    numbering(list),
     planned ? `${planned} more ${planned === 1 ? 'is' : 'are'} waiting on your plan-to-watch list.` : null,
     watched >= 100 ? 'That’s a lot of stories. Please remember to sleep, okay?' : null,
     planned ? options(['Show plan to watch', () => listed({ status: 'planned' })]) : null);
@@ -373,6 +387,19 @@ function page(list, heading, from = 0) {
   return say('face', from ? null : heading, rows(part), left > 0 ? options([`Next ${Math.min(PAGE, left)}`, nextPage]) : null);
 }
 
+// "What is 797?" A name that begins with the number, such as 86, is mentioned too.
+function atNumber(n) {
+  const list = store.all();
+  const here = list.filter(e => e.n === n);
+  const named = list.filter(e => e.n !== n && (normalize(e.title).split(' ')[0] === String(n) || normalize(e.title) === 'no ' + n));
+  const also = named.length ? ['There’s also this, by name:', rows(named)] : [];
+  if (here.length === 1) return say('face', `Number ${n} is ${here[0].title}.`, cover(here[0]), ...also);
+  if (here.length) return say('face', `${here.length} anime have number ${n}:`, rows(here), ...also);
+  if (named.length) return say('face', `Nothing has number ${n}, but this is called that:`, rows(named));
+  const top = Math.max(0, ...list.map(e => e.n || 0));
+  return say('face-maybe', top ? `Nothing on your list has number ${n}. Your numbers go up to ${top}.` : 'Nothing on your list is numbered yet.');
+}
+
 function listed({ from, to, first, last, status, top }) {
   const all = store.all();
   const numbered = sorted(all.filter(e => e.n), 'old');
@@ -417,7 +444,7 @@ function duplicates() {
 }
 
 const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates]];
-const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
+const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
 
 const SMALL_TALK = {
   greet: () => `${greeting()}. ${late() ? 'It’s late, you know. ' : ''}What shall I look up for you?`,
@@ -442,6 +469,7 @@ async function handle(text) {
   if (intent === 'seasons') return seasons();
   if (intent === 'duplicates') return duplicates();
   if (intent === 'list') return listed(asked);
+  if (intent === 'number') return atNumber(asked.n);
   if (intent === 'more') return nextPage ? nextPage() : say('face', 'There’s nothing more to show just now.');
   if (intent === 'add') return addByName(name, status);
   if (intent === 'follow') return lastName ? check(`${withoutSeason(lastName)} ${name}`) : say('face', 'Which anime do you mean?');

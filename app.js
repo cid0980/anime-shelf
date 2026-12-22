@@ -79,6 +79,35 @@ function takeShared() {
   else if (params.has('add') || (text && !/^https?:\/\//.test(text))) openSearch(text);
 }
 
+// A new version takes over by itself: at once if the app was only just opened or returned to, otherwise
+// the next time it is put away. Never while something being typed or pasted would be lost.
+function keepUpToDate() {
+  const sw = navigator.serviceWorker;
+  let had = !!sw.controller, ready = false, reloading = false, shownAt = Date.now();
+  const busy = () => isSheetOpen() || document.body.matches('.searching, .chatting') ||
+    [...document.querySelectorAll('textarea, input:not([type=file])')].some(x => x.value.trim() && x.offsetParent);
+  const apply = () => {
+    if (!ready || reloading || busy()) return;
+    reloading = true;
+    sessionStorage.setItem('at', String(tab === 'shelf' ? scrollY : 0));
+    location.reload();
+  };
+  sw.addEventListener('controllerchange', () => {
+    if (!had) { had = true; return; } // the first install
+    ready = true;
+    if (document.visibilityState === 'hidden' || Date.now() - shownAt < 10000) apply();
+    if (!reloading) toast('A new version is ready.', () => location.reload(), 'Restart');
+  });
+  sw.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    // Android keeps the app alive for days, so look again each time it comes back to the screen.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') return apply();
+      shownAt = Date.now();
+      reg.update().catch(() => {});
+    });
+  }).catch(() => {});
+}
+
 async function start() {
   applyTheme();
   for (const b of document.querySelectorAll('.nav button')) {
@@ -117,11 +146,6 @@ async function start() {
   navigator.storage?.persist?.().catch(() => {});
   if (!prefs.postersPaused) posters.start();
   learnSoon();
-  if ('serviceWorker' in navigator) {
-    const had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
-    // Not reloaded by itself: a half-typed message or a pasted list must not disappear.
-    if (had) navigator.serviceWorker.addEventListener('controllerchange', () => toast('A new version is ready.', () => location.reload(), 'Restart'), { once: true });
-  }
+  if ('serviceWorker' in navigator) keepUpToDate();
 }
 start();

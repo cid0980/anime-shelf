@@ -103,7 +103,12 @@ test('short forms and numbers', () => {
   assert.deepEqual(found('opm'), ['close', 'One Punch Man']);
   assert.equal(lookUp('86', [...list, entry('86: Eighty-Six')]).entries[0].title, '86: Eighty-Six');
   assert.equal(lookUp('number 3', list).kind, 'none'); // "number" is stripped before the shelf is asked
-  assert.equal(understand('what is number 3?').name, '#3');
+  assert.deepEqual(understand('what is number 3?'), { intent: 'number', n: 3 });
+  for (const said of ['what is 797', 'What is in my 797th', '797th', 'whats my 797th anime?', 'show me number 797', 'which anime is #797', 'what is in 797th place on my list']) {
+    assert.deepEqual(understand(said), { intent: 'number', n: 797 }, said);
+  }
+  assert.equal(understand('did I watch 86?').intent, 'check');
+  assert.equal(understand('list 10 to 50').intent, 'list');
   assert.deepEqual(found('#3'), ['exact', 'One Piece']);
 });
 

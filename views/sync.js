@@ -24,9 +24,10 @@ function load() {
   return loading;
 }
 
-function wait(delay) { if (user) timer ||= setTimeout(run, delay); }
+function wait(delay) { if (user) timer ||= setTimeout(() => run(), delay); }
 
-async function run() {
+// `full` compares everything, so that nothing can stay missing on one side. Also done once a day.
+async function run(full) {
   clearTimeout(timer);
   timer = 0;
   if (!user) return;
@@ -38,7 +39,9 @@ async function run() {
   try {
     const { uid } = user;
     const saved = await store.getMeta('sync');
-    const result = await syncOnce(store, cloud.remote(uid), saved?.uid === uid ? saved : { uid, cursor: null }, s => store.setMeta('sync', s));
+    const from = saved?.uid === uid ? saved : { uid, cursor: null };
+    const whole = full === true || !from.checked || Date.now() - from.checked > 864e5;
+    const result = await syncOnce(store, cloud.remote(uid), from, s => store.setMeta('sync', whole ? { ...s, checked: Date.now() } : s), whole);
     state = 'idle';
     at = Date.now();
     if (result.received && !prefs.postersPaused) posters.start();
@@ -50,6 +53,11 @@ async function run() {
   running = false;
   changed();
   if (again) { again = false; wait(4000); }
+}
+
+async function checkAll() {
+  await run(true);
+  if (state === 'idle') toast(`Checked. ${store.all().length} anime here and online.`);
 }
 
 export function syncStatus() {
@@ -89,7 +97,7 @@ export function openSync() {
       h('p', null, `Signed in as ${user.email || 'your Google account'}`),
       h('p', { class: 'note', role: 'status' }, syncStatus()),
       h('div', { class: 'links' },
-        h('button', { class: 'text-btn', onclick: run }, 'Sync now'),
+        h('button', { class: 'text-btn', onclick: checkAll }, 'Sync now'),
         h('button', { class: 'text-btn danger', onclick: leave }, 'Sign out')),
     ] : [
       h('p', { class: 'note' }, 'Keeps a private copy online, so the same list shows on any phone you sign in on. Searching still works offline.'),
@@ -106,7 +114,7 @@ export function openSync() {
 
 export function startSync() {
   store.onChange((ids, info) => { if (info.from === 'local') wait(4000); });
-  addEventListener('online', run);
+  addEventListener('online', () => run());
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { if (timer) run(); }
     else if (Date.now() - at > 60000) run();
