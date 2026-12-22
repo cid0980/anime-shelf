@@ -3,7 +3,7 @@
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
-import { normalize, plain, slim, pickMatch } from '../lib/parse.js';
+import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, newSeasons, sorted, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
@@ -447,10 +447,17 @@ function duplicates() {
 /** "Join naruto movies": the parts saved apart, with a button that makes each story one anime. */
 function joining(name) {
   const words = normalize(name).split(' ').filter(Boolean);
-  const about = g => words.every(w => g.some(e => normalize([e.title, e.match?.en, e.match?.ro].join(' ')).includes(w)));
+  const about = g => {
+    const titles = g.flatMap(e => [e.title, e.match?.en, e.match?.ro].filter(Boolean));
+    return words.every(w => titles.some(t => normalize(t).includes(w))) || titles.some(t => tight(t).includes(tight(name)));
+  };
   const groups = waiting().filter(g => !words.length || about(g));
   const unread = posters.status().waiting;
   const still = unread ? `I’m still looking up ${unread} of your titles, and only those found can be joined. Ask me again after that.` : null;
+  // No seasons or films to join, but the same name may be on the list twice.
+  const twice = words.length && !groups.length ? duplicateGroups(store.all()).filter(about) : [];
+  if (twice.length) return say('face-maybe', 'I don’t see a season or film of it to join, but the name is saved twice:', ...twice.slice(0, 5).map(g => rows(g)), still,
+    h('div', { class: 'replies' }, h('button', { type: 'button', class: 'reply', onclick: () => duplicatesSheet() }, 'Review and remove')));
   if (!groups.length) return say('face', words.length ? 'I don’t find parts of that saved apart.' : 'I don’t find anything saved apart.', still);
   const join = () => {
     const fewer = joinNow(groups);

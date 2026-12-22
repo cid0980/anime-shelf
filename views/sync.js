@@ -61,6 +61,9 @@ async function checkAll() {
   if (state === 'idle') toast(`Checked. ${store.all().length} anime here and online.`);
 }
 
+/** Sign-in was checked, and this phone is not signed in although it syncs. */
+export const signedOut = () => prefs.sync && answered && !user;
+
 export function syncStatus() {
   if (!user) {
     if (!prefs.sync) return 'Sign in with Google to keep a copy online';

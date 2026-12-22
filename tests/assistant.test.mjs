@@ -145,3 +145,10 @@ test('asking for part of the list, or for what is there twice', () => {
   for (const name of ['86', '12-sai', 'Kaiju No. 8', 'did i watch 3 to 4']) says(name, 'check');
   assert.ok(isRequest('Can you delete Naruto') && isRequest('list 10 to 50') && !isRequest('Naruto'));
 });
+
+test('a name typed without its spaces is still found', () => {
+  const list = [{ id: 'a', n: 76, title: 'Re:Zero', status: 'watched' }, { id: 'b', n: 5, title: 'One Punch Man', status: 'watched' }];
+  assert.equal(lookUp('rezero', list).entries[0].id, 'a');
+  assert.equal(lookUp('rezero', list).kind, 'exact');
+  assert.equal(lookUp('onepunchman', list).entries[0].id, 'b');
+});

@@ -7,7 +7,7 @@ import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
 import { openSearch } from './search.js';
-import { openSync, syncStatus } from './sync.js';
+import { openSync, signedOut, syncStatus } from './sync.js';
 import { joinSheet, waiting } from './join.js';
 
 const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Plan to watch', dropped: 'Dropped', check: 'Check posters' };
@@ -123,8 +123,10 @@ export function renderShelf() {
     view.replaceChildren(h('section', { class: 'empty welcome' },
       h('img', { src: 'art/welcome.webp', alt: '', width: '496', height: '820' }),
       h('h2', null, 'Your list is saved online'),
-      h('p', { role: 'status' }, `${syncStatus()}. It comes back here once the phone is connected, so there is no need to paste it again.`),
-      h('button', { class: 'btn primary', onclick: () => openSync() }, 'Open sync'),
+      h('p', { role: 'status' }, signedOut()
+        ? 'This phone is signed out. Sign in with the same Google account and your list comes back. No need to paste it again.'
+        : `${syncStatus()}. It comes back here once the phone is connected, so there is no need to paste it again.`),
+      h('button', { class: 'btn primary', onclick: () => openSync() }, signedOut() ? 'Sign in' : 'Open sync'),
       h('button', { class: 'text-btn muted', onclick: () => openSearch() }, 'Search and add')));
     return;
   }
