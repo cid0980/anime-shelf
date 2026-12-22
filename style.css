@@ -203,7 +203,7 @@ body.searching .toast,body.locked .toast{bottom:calc(16px + env(safe-area-inset-
 /* Mahiru's page: her messages on the left with her face, yours on the right in amber */
 #chatView{background:linear-gradient(var(--top),var(--bg) 210px) no-repeat var(--bg)}
 .chat-head{display:flex;align-items:center;gap:10px;width:100%;max-width:720px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 12px 8px 8px}
-.chat-head img{width:44px;height:44px;border-radius:50%;background:var(--surface)}
+.chat-head img{width:56px;height:56px;border-radius:50%;background:var(--accent-soft)}
 .chat-head h2{font-size:19px;font-weight:850;line-height:1.2}
 .chat-head p{color:var(--muted);font-size:12.5px}
 /* what scrolls up under her name fades away instead of being cut */
@@ -212,8 +212,8 @@ body.searching .toast,body.locked .toast{bottom:calc(16px + env(safe-area-inset-
 .intro{display:flex;justify-content:center}
 .intro img{width:auto;height:min(26dvh,210px)}
 .msg{display:flex;gap:8px;margin-top:12px;scroll-margin-top:8px;animation:in .18s}
-.msg>img{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent-soft)}
-.bubble{min-width:0;max-width:calc(100% - 44px);padding:10px 14px;border-radius:18px;overflow-wrap:anywhere}
+.msg>img{flex:none;width:44px;height:44px;border-radius:50%;background:var(--accent-soft)}
+.bubble{min-width:0;max-width:calc(100% - 52px);padding:10px 14px;border-radius:18px;overflow-wrap:anywhere}
 .her .bubble{border:1px solid var(--line);border-top-left-radius:6px;background:var(--surface)}
 .me{justify-content:flex-end}
 .me .bubble{border-top-right-radius:6px;background:var(--accent);color:var(--on-accent);font-weight:600}
