@@ -39,6 +39,10 @@ const openSheet = async page => {
 async function signInWindow(page) {
   await page.waitForFunction(() => document.querySelector('#panel .btn.primary')?.disabled === false);
   const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Sign in with Google', exact: true }).click()]);
+  popup.setDefaultTimeout(30000);
+  popup.on('console', m => console.log('window', m.type(), m.text()));
+  // Its buttons do nothing until the emulator's own script has run.
+  await popup.waitForURL(/emulator\/auth/, { waitUntil: 'load' });
   return popup;
 }
 
@@ -52,8 +56,13 @@ await a.waitForFunction(() => document.querySelectorAll('#view-shelf .poster img
 await openSheet(a);
 await shot(a, 'sync-1-sign-in');
 let popup = await signInWindow(a);
-await popup.getByText('Add new account').click();
-await popup.getByRole('button', { name: /auto-generate/i }).click();
+const autofill = popup.getByRole('button', { name: /auto-generate/i });
+for (let tries = 0; !(await autofill.isVisible()); tries++) {
+  assert.ok(tries < 20, 'the emulator sign-in window did not respond');
+  await popup.getByText('Add new account').click();
+  await popup.waitForTimeout(1000);
+}
+await autofill.click();
 await popup.getByRole('button', { name: /sign in with/i }).click();
 const panel = page => page.locator('#panel');
 await panel(a).getByText(/^Signed in as/).waitFor();
