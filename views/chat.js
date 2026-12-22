@@ -6,6 +6,7 @@ import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, newSeasons, sorted, STATUS, tidyPlan } from '../lib/shelf.js';
+import { suggest } from '../lib/suggest.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import * as stories from '../lib/stories.js';
@@ -52,6 +53,7 @@ const typing = () => show(h('div', { class: 'msg her typing', 'aria-label': 'Loo
   h('img', { src: 'art/face.webp', alt: '' }), h('div', { class: 'bubble' }, h('i'), h('i'), h('i'))));
 
 function ask(text, run) {
+  log().querySelector('.intro')?.remove(); // her greeting picture makes way for the talk
   for (const old of log().querySelectorAll('.replies')) old.remove();
   show(h('div', { class: 'msg me' }, h('div', { class: 'bubble' }, text)));
   const sorry = err => {
@@ -85,7 +87,7 @@ function cover(e, small = false, onclick = () => openDetail(e.id)) {
 
 const mediaBits = media => {
   const m = slim(media), name = m.en || m.ro, have = onShelf(media);
-  return [poster({ title: name, match: m }, true), caption(name, details(m), have ? `On your list${have.n ? ` · #${have.n}` : ''}` : 'Not on your list')];
+  return [poster({ title: name, match: m }, true), caption(name, details(m), have ? `On your list${have.n ? ` · #${have.n}` : ''}` : media.why || 'Not on your list')];
 };
 /** The same for an anime found online. */
 function mediaCard(media, small = false) {
@@ -408,7 +410,42 @@ async function pick() {
   }
   const list = await newOnes();
   if (list.length) return say('face', 'Your plan-to-watch list is empty, but there’s something new in a story you know.', partCard(anyOf(list)));
-  return say('face', 'Your plan-to-watch list is empty. Say “plan to watch” and a name, and I’ll keep it for you.');
+  return suggestions();
+}
+
+// ---- something new to watch
+
+let ideas = []; // what is left of the last suggestions
+
+/** `like`: a title to find more of. Without it, from everything on the list. */
+async function suggestions(like) {
+  const wait = typing();
+  let seeds;
+  try {
+    if (like) {
+      const have = lookUp(like, store.all());
+      let e = have.kind === 'exact' || have.kind === 'covered' ? have.entries.find(x => x.match?.sure) : null;
+      if (!e) {
+        const media = await findOnline(like), top = pickMatch(like, media)?.media || media[0];
+        if (top) e = { id: 'like', title: top.title.english || top.title.romaji, match: { ...slim(top), sure: true } };
+      }
+      if (!e) return say('face-no', `I couldn’t find “${like}”, so I can’t find more like it.`);
+      seeds = [e];
+      like = e.title;
+    }
+    ideas = await within(suggest(store.all(), seeds), 15000);
+  } catch {
+    return say('face-no', 'I can’t reach AniList just now. Please ask me again in a little while.');
+  } finally { wait.remove(); }
+  if (!ideas.length) return say('face-maybe', like ? `I don’t know another like “${like}” that you haven’t seen.` : 'I couldn’t think of anything new just now. Ask me again later?');
+  return showIdeas(like);
+}
+
+function showIdeas(like) {
+  const three = ideas.splice(0, 3);
+  return say('face-yes', like ? `If you liked “${like}”, you might like these:` : 'You haven’t seen these, and I think you’d like them:',
+    three.map(({ media, from }) => mediaCard(like ? media : { ...media, why: `Because you watched ${from.title}` }, true)),
+    ideas.length ? options(['Show me more', () => showIdeas(like)]) : null);
 }
 
 async function seasons() {
@@ -532,8 +569,8 @@ function joinAnswer(words, about) {
     ...groups.slice(0, 5).map(g => rows(g)), groups.length > 5 ? `…and ${groups.length - 5} more.` : null, still, buttons);
 }
 
-const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates]];
-const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
+const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates], ['Suggest something new', () => suggestions()]];
+const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “suggest something”, “anime like Frieren”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
 
 const SMALL_TALK = {
   greet: () => `${greeting()}. ${late() ? 'It’s late, you know. ' : ''}What shall I look up for you?`,
@@ -555,6 +592,7 @@ async function handle(text) {
   if (intent === 'count') return count();
   if (intent === 'last') return latest();
   if (intent === 'pick') return pick();
+  if (intent === 'suggest') return suggestions(name);
   if (intent === 'seasons') return seasons();
   if (intent === 'duplicates') return duplicates();
   if (intent === 'renumber') return renumber();
@@ -584,7 +622,7 @@ function send(text) {
 function intro() {
   log().append(h('div', { class: 'intro' }, h('img', { src: 'art/sit.webp', alt: '' })));
   if (!store.all().length) return say('face', 'Hello. Your list is still empty. Would you like to paste it in? Then I can check it for you.', options(['Paste my list', () => openImport()]));
-  say('face', `${greeting()}. Ask me if you’ve watched something, and I’ll look through your list for you.`, 'Like “did I watch Frieren?”, or only the name.');
+  say('face', `${greeting()}. Ask me if you’ve watched something, and I’ll look through your list for you.`, 'Like “did I watch Frieren?”, or only the name. I can also suggest something new.');
 }
 
 function hide() {
@@ -624,7 +662,7 @@ export function setupChat() {
   // The keyboard takes half the screen: keep the latest message in sight.
   addEventListener('resize', () => { if (open) toEnd(); });
   const start = () => { input().value = 'Did I watch '; input().focus(); };
-  const quick = [['Did I watch…', start], ...[['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3], ['Duplicates', 4]]
+  const quick = [['Did I watch…', start], ...[['Suggest', 5], ['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3], ['Duplicates', 4]]
     .map(([text, i]) => [text, () => ask(EXAMPLES[i][0], EXAMPLES[i][1])])];
   $('#chatQuick').append(...quick.map(([text, run]) => h('button', { type: 'button', class: 'chip', onclick: run }, text)));
 }

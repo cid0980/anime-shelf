@@ -42,6 +42,10 @@ test('other things she can do', () => {
   says('how many anime have I watched?', 'count');
   says('what did i watch last', 'last');
   says('What should I watch tonight?', 'pick');
+  says('Suggest something', 'suggest');
+  says('recommend me an anime', 'suggest');
+  says('anime like Frieren', 'suggest', 'frieren');
+  says('did I watch Like a Dragon?', 'check', 'Like a Dragon');
   says('any new seasons?', 'seasons');
   says('hi mahiru', 'greet');
   says('thank you!', 'thanks');

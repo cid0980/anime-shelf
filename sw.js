@@ -5,7 +5,7 @@ const COVERS = 'anime-shelf-covers';
 const FILES = [
   './', 'boot.js', 'style.css', 'app.js', 'manifest.webmanifest', 'fonts/nunito.woff2', 'icons/app-192.png', 'icons/app-512.png',
   'art/welcome.webp', 'art/sit.webp', 'art/hero.webp', 'art/yes.webp', 'art/no.webp', 'art/maybe.webp', 'art/winter.webp', 'art/spring.webp', 'art/summer.webp', 'art/fall.webp', 'art/face.webp', 'art/face-yes.webp', 'art/face-no.webp', 'art/face-maybe.webp',
-  'ui/dom.js', 'ui/prefs.js', 'ui/install.js', 'views/shelf.js', 'views/search.js', 'views/detail.js', 'views/importer.js', 'views/backup.js', 'views/seasons.js', 'views/more.js', 'views/sync.js', 'views/chat.js', 'views/join.js', 'lib/assistant.js', 'lib/franchise.js', 'lib/stories.js', 'lib/sync.js', 'vendor/cloud.js', 'lib/parse.js', 'lib/keys.js', 'lib/anilist.js', 'lib/finder.js', 'lib/posters.js', 'lib/shelf.js', 'lib/store.js', 'lib/keep.js', 'lib/stats.js', 'lib/import.js'];
+  'ui/dom.js', 'ui/prefs.js', 'ui/install.js', 'views/shelf.js', 'views/search.js', 'views/detail.js', 'views/importer.js', 'views/backup.js', 'views/seasons.js', 'views/more.js', 'views/sync.js', 'views/chat.js', 'views/join.js', 'lib/assistant.js', 'lib/franchise.js', 'lib/suggest.js', 'lib/stories.js', 'lib/sync.js', 'vendor/cloud.js', 'lib/parse.js', 'lib/keys.js', 'lib/anilist.js', 'lib/finder.js', 'lib/posters.js', 'lib/shelf.js', 'lib/store.js', 'lib/keep.js', 'lib/stats.js', 'lib/import.js'];
 
 self.addEventListener('install', event => event.waitUntil(
   caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

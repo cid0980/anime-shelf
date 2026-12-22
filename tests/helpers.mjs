@@ -68,6 +68,8 @@ export async function standIn(context) {
     const none = v => /nothing/i.test(v);
     const data = {};
     if (variables.p) data.Page = { media: [] }; // the most watched anime
+    else if (query.includes('recommendations')) data.Page = { media: variables.ids.map(id => ({ id, recommendations: { nodes:
+      ['Planetes', 'Spice and Wolf', 'Aria', 'Barakamon'].map((name, i) => ({ rating: 90 - i * 20, mediaRecommendation: { ...fake(name), relations: { edges: [] } } })) } })) };
     else if (query.includes('id_in')) data.Page = { media: variables.ids.map(id => ({ id, relations: { edges: relationsOf(id) } })) };
     else if (query.includes('a0:')) Object.entries(variables).forEach(([k, v]) => { data['a' + k.slice(1)] = { media: none(v) ? [] : [fake(v)] }; });
     else {
