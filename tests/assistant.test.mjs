@@ -178,3 +178,17 @@ test('a name saved cut short is known without a poster or internet', () => {
   assert.notEqual(lookUp('The Wrong Way to Use Healing Magic Season 2', list).kind, 'exact');
   assert.notEqual(lookUp('the wrong way', list).kind, 'exact');
 });
+
+test('everyday sentences are requests, not titles', () => {
+  const asked = (text, want) => assert.deepEqual(understand(text), want, text);
+  for (const text of ['what have i dropped', 'What did I drop?', 'which ones have i dropped']) asked(text, { intent: 'list', status: 'dropped' });
+  for (const text of ['what do i plan to watch', 'what’s left to watch', 'what did i plan to watch?']) asked(text, { intent: 'list', status: 'planned' });
+  for (const text of ['my favourites', 'which did i rate 10?', 'what did i rate highest']) asked(text, { intent: 'list', top: true });
+  for (const text of ['any gaps in my numbers?', 'is any number missing', 'fix my number gaps']) asked(text, { intent: 'renumber' });
+  asked('what did i watch yesterday?', { intent: 'last' });
+  asked('remove Naruto from my list', { intent: 'remove', name: 'naruto' });
+  asked('I’m watching Frieren now', { intent: 'add', status: 'watching', name: 'Frieren' });
+  asked('i dropped Bleach', { intent: 'add', status: 'dropped', name: 'Bleach' });
+  asked('add Frieren to watching', { intent: 'add', status: 'watching', name: 'Frieren' });
+  assert.notEqual(understand('i am watching it').intent, 'add');
+});

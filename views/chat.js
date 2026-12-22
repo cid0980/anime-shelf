@@ -227,6 +227,21 @@ function finished(id) {
   say('face-yes', `I’ve written it down as #${done.n}. I hope it was a good one.`, cover(done));
 }
 
+// Finished stays finished: watching it again, or saying it was dropped, doesn't undo that.
+function moved(e, status) {
+  if (e.status === 'watched') return say('face', status === 'watching' ? 'Your list already has it as watched. Enjoy it again.' : 'Your list has it as watched. Tap it if you want it marked as dropped.', cover(e));
+  const next = { ...e, status };
+  store.put(next);
+  return say('face-yes', status === 'watching' ? 'Noted, you’re watching it now. Enjoy.' : 'All right, I’ve marked it as dropped.', cover(next));
+}
+
+/** She doesn't remove things from a sentence: she shows which one, and the button does it. */
+function removing(name) {
+  const { kind, entries } = lookUp(name, store.all());
+  if (kind === 'none') return say('face', 'I don’t find that on your list, so there’s nothing to remove.');
+  return say('face', 'Tap it, then press Remove. The numbers close up by themselves.', entries.slice(0, 5).map(e => cover(store.get(e.id), entries.length > 1)));
+}
+
 async function check(name) {
   lastName = name;
   const { kind, entries, part: named } = lookUp(name, store.all());
@@ -341,6 +356,7 @@ async function addByName(name, status) {
       return say('face-yes', `Marked. “${known.part.t}” is part of “${e.title}”, so your count stays the same.`, cover(store.get(e.id)));
     }
     if (status === 'watched' && e.status !== 'watched') return finished(e.id);
+    if ((status === 'watching' || status === 'dropped') && e.status !== status) return moved(e, status);
     return answer(known.entries, 'It’s already on your list.', known.part);
   }
   const wait = typing();
@@ -355,7 +371,7 @@ async function addByName(name, status) {
   }
   if (sameName(name, top)) return add(top, status);
   pending = { yes: () => add(top, status), no: () => others(media.filter(m => m !== top)) };
-  return say('face-maybe', status === 'planned' ? 'Shall I put this one on your plan-to-watch list?' : 'Is this the one? I’ll add it as watched.',
+  return say('face-maybe', status === 'planned' ? 'Shall I put this one on your plan-to-watch list?' : `Is this the one? I’ll add it as ${status}.`,
     mediaCard(top), options(['Yes, add it', pending.yes], ['No, not that one', pending.no]));
 }
 
@@ -610,6 +626,7 @@ async function handle(text) {
   if (intent === 'number') return atNumber(asked.n);
   if (intent === 'more') return nextPage ? nextPage() : say('face', 'There’s nothing more to show just now.');
   if (intent === 'add') return addByName(name, status);
+  if (intent === 'remove') return removing(name);
   if (intent === 'follow') return lastName ? check(`${withoutSeason(lastName)} ${name}`) : say('face', 'Which anime do you mean?');
   if (!name) return say('face', 'Which anime do you mean? Tell me its name, please.');
   // "did I watch Monster and Mushishi" is two questions, unless the whole thing is one title

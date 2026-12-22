@@ -221,6 +221,11 @@ await page.locator('#panel').getByRole('button', { name: 'Planned', exact: true 
 await page.locator('#panel').waitFor({ state: 'hidden' });
 await answer('plan-to-watch list');
 await page.getByRole('button', { name: 'Undo' }).click();
+await chat.locator('.msg.her .cover[data-media]').filter({ hasText: 'Barakamon' }).last().click();
+await page.locator('#panel').getByRole('button', { name: 'Watching', exact: true }).click();
+await page.locator('#panel').waitFor({ state: 'hidden' });
+await answer('written it down as watching');
+await page.getByRole('button', { name: 'Undo' }).click();
 await say('Can list 2 to 4 from list');
 const some = await answer('numbers 2 to 4');
 assert.equal(await some.locator('.rows li').count(), 3);
