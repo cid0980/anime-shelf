@@ -4,17 +4,20 @@ import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '..
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { plain, slim, pickMatch } from '../lib/parse.js';
-import { greeting, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
-import { newSeasons, STATUS } from '../lib/shelf.js';
+import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
+import { duplicateGroups, newSeasons, sorted, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
+import { joinSheet, waiting } from './join.js';
+import { duplicatesSheet } from './more.js';
 import { addEntry, addPart, onShelf, openPreview } from './search.js';
 
 let open = false;
 let queue = Promise.resolve(); // one answer at a time, in the order asked
 let pending = null;           // {yes, no}: what a typed "yes" or "no" would mean
 let lastName = '';            // for "season 2?"
+let nextPage = null;          // the rest of a long list, for "next"
 let picked = '';
 const shown = new Map();      // results on the page, to redraw when the shelf changes
 const found = new Map();      // searches made this visit
@@ -233,6 +236,8 @@ async function lookOnline(name) {
       : 'You’re offline just now, so I can only look through your list.');
   }
   wait.remove();
+  // "Can you sing?" is not a name she failed to find: say what she can do instead of guessing.
+  if (isRequest(name) && !owner && !(top && (sameName(name, top) || pickMatch(name, media)?.sure))) return say('face-maybe', 'I’m sorry, I don’t know how to do that yet. These I can do:', options(...EXAMPLES));
   if (!top) return say('face-no', lead('No'), 'I couldn’t find it, not on your list and not online. Could you check the spelling for me?');
   const rest = media.filter(m => m !== top);
   if (owner) {
@@ -348,8 +353,64 @@ async function seasons() {
     list.slice(0, 3).map(partCard), list.length > 3 ? 'The rest are on the Seasons page.' : null);
 }
 
-const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons]];
-const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, or “add Frieren to my list”.', options(...EXAMPLES));
+// ---- parts of the list
+
+const PAGE = 50;
+const rows = list => h('ol', { class: 'rows' }, list.map(e => h('li', null, h('button', { type: 'button', onclick: () => openDetail(e.id) },
+  h('b', null, e.n ? `${e.n}.` : '·'), h('span', null, e.title), e.score ? h('small', null, `${e.score}/10`) : null))));
+
+/** A long list arrives fifty at a time. */
+function page(list, heading, from = 0) {
+  const part = list.slice(from, from + PAGE), left = list.length - from - part.length;
+  nextPage = left > 0 ? () => page(list, heading, from + PAGE) : null;
+  return say('face', from ? null : heading, rows(part), left > 0 ? options([`Next ${Math.min(PAGE, left)}`, nextPage]) : null);
+}
+
+function listed({ from, to, first, last, status, top }) {
+  const all = store.all();
+  const numbered = sorted(all.filter(e => e.n), 'old');
+  if (from !== undefined) {
+    const list = numbered.filter(e => e.n >= from && e.n <= to);
+    if (!list.length) return say('face-maybe', numbered.length ? `There’s nothing numbered ${from} to ${to}. Your numbers go from ${numbered[0].n} to ${numbered.at(-1).n}.` : 'Nothing on your list is numbered yet.');
+    return page(list, list.length === 1 ? `Here is number ${list[0].n}.` : `Here are numbers ${from} to ${to}.`);
+  }
+  if (first !== undefined || last !== undefined) {
+    const list = first !== undefined ? numbered.slice(0, first) : numbered.slice(-last || numbered.length).reverse();
+    if (!list.length || first === 0 || last === 0) return say('face', 'There’s nothing numbered to show.');
+    return page(list, first !== undefined ? `Your first ${list.length}.` : `Your last ${list.length}, newest first.`);
+  }
+  if (top) {
+    const list = sorted(all.filter(e => e.score), 'score').slice(0, 20);
+    return list.length ? page(list, 'The ones you scored highest.') : say('face', 'You haven’t given any scores yet. Open one and tap its score.');
+  }
+  if (status) {
+    const list = sorted(all.filter(e => e.status === status), 'new');
+    const none = { planned: 'Your plan-to-watch list is empty.', watching: 'You aren’t watching anything just now.', dropped: 'You haven’t dropped anything.' };
+    const some = { planned: 'waiting on your plan-to-watch list', watching: 'being watched now', dropped: 'set aside' };
+    return list.length ? page(list, `${list.length} ${some[status]}:`) : say('face', none[status]);
+  }
+  const list = sorted(all, 'old');
+  return list.length ? page(list, `Your whole list, ${list.length} in all. Say “list 100 to 150” to jump.`) : say('face', 'Your list is still empty.');
+}
+
+/** What may be there twice: one anime written twice, or parts of one anime saved apart. */
+function duplicates() {
+  const parts = waiting();
+  const inParts = new Set(parts.map(g => g.map(e => e.id).sort().join()));
+  const twice = duplicateGroups(store.all()).filter(g => !inParts.has(g.map(e => e.id).sort().join()));
+  const total = store.all().length;
+  if (!twice.length && !parts.length) return say('face-yes', `I checked all ${total}. Nothing is on your list twice.`);
+  const groups = list => list.slice(0, 5).map(g => rows(g));
+  return say('face-maybe',
+    twice.length ? [`${twice.length === 1 ? 'One name looks' : `${twice.length} names look`} saved twice:`, ...groups(twice), twice.length > 5 ? `…and ${twice.length - 5} more.` : null] : null,
+    parts.length ? [`${parts.length === 1 ? 'One anime is' : `${parts.length} anime are`} saved in parts (seasons or films apart):`, ...groups(parts), parts.length > 5 ? `…and ${parts.length - 5} more.` : null] : null,
+    h('div', { class: 'replies' },
+      twice.length ? h('button', { type: 'button', class: 'reply', onclick: () => duplicatesSheet() }, 'Review and remove') : null,
+      parts.length ? h('button', { type: 'button', class: 'reply', onclick: () => joinSheet() }, 'Join the parts') : null));
+}
+
+const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates]];
+const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
 
 const SMALL_TALK = {
   greet: () => `${greeting()}. ${late() ? 'It’s late, you know. ' : ''}What shall I look up for you?`,
@@ -360,7 +421,8 @@ const SMALL_TALK = {
 };
 
 async function handle(text) {
-  const { intent, name, status, parts } = understand(text);
+  const asked = understand(text);
+  const { intent, name, status, parts } = asked;
   const waiting = pending;
   pending = null;
   if (intent === 'yes') return waiting ? waiting.yes() : say('face', 'Hm? Yes to what, I wonder. Ask me about an anime.');
@@ -371,6 +433,9 @@ async function handle(text) {
   if (intent === 'last') return latest();
   if (intent === 'pick') return pick();
   if (intent === 'seasons') return seasons();
+  if (intent === 'duplicates') return duplicates();
+  if (intent === 'list') return listed(asked);
+  if (intent === 'more') return nextPage ? nextPage() : say('face', 'There’s nothing more to show just now.');
   if (intent === 'add') return addByName(name, status);
   if (intent === 'follow') return lastName ? check(`${withoutSeason(lastName)} ${name}`) : say('face', 'Which anime do you mean?');
   if (!name) return say('face', 'Which anime do you mean? Tell me its name, please.');
@@ -427,7 +492,7 @@ export function setupChat() {
   // The keyboard takes half the screen: keep the latest message in sight.
   addEventListener('resize', () => { if (open) toEnd(); });
   const start = () => { input().value = 'Did I watch '; input().focus(); };
-  const quick = [['Did I watch…', start], ...[['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3]]
+  const quick = [['Did I watch…', start], ...[['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3], ['Duplicates', 4]]
     .map(([text, i]) => [text, () => ask(EXAMPLES[i][0], EXAMPLES[i][1])])];
   $('#chatQuick').append(...quick.map(([text, run]) => h('button', { type: 'button', class: 'chip', onclick: run }, text)));
 }

@@ -229,6 +229,13 @@ body.searching .toast,body.locked .toast{bottom:calc(16px + env(safe-area-inset-
 .cover.small .text{flex:1}
 .cover:active{opacity:.75}
 .cover.gone{opacity:.45}
+.rows{margin:10px 0 0;padding:0;list-style:none}
+.rows+.rows{padding-top:6px;border-top:1px solid var(--line)}
+.rows button{display:flex;align-items:baseline;gap:8px;width:100%;padding:6px 0;text-align:left;line-height:1.3}
+.rows button:active{opacity:.6}
+.rows b{flex:none;min-width:34px;color:var(--muted);font-weight:700;font-variant-numeric:tabular-nums}
+.rows span{flex:1;min-width:0}
+.rows small{flex:none;color:var(--muted);font-size:12px}
 .replies{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .reply{min-height:40px;padding:6px 16px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:700}
 .reply:active{filter:brightness(.95)}

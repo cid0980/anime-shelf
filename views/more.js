@@ -15,7 +15,7 @@ import { openSync, syncStatus } from './sync.js';
 const line = (title, hint, onclick) => h('button', { class: 'line', onclick },
   h('span', null, title, hint ? h('small', null, hint) : null), icon('chevron'));
 
-function duplicatesSheet() {
+export function duplicatesSheet() {
   const groups = duplicateGroups(store.all());
   openSheet('Possible duplicates', groups.length
     ? [h('p', { class: 'note' }, 'Same anime or same name. Remove the one you don’t need; different seasons can stay.'),

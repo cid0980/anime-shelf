@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { understand, lookUp, sameName, greeting } from '../lib/assistant.js';
+import { understand, lookUp, sameName, greeting, isRequest } from '../lib/assistant.js';
 
 const says = (text, intent, name) => {
   const got = understand(text);
@@ -118,4 +118,20 @@ test('greets by the time of day', () => {
   assert.equal(greeting(8), 'Good morning');
   assert.equal(greeting(13), 'Good afternoon');
   assert.equal(greeting(23), 'Good evening');
+});
+
+test('asking for part of the list, or for what is there twice', () => {
+  const list = text => { const got = understand(text); assert.equal(got.intent, 'list', text); const { intent, ...rest } = got; return rest; };
+  assert.deepEqual(list('Can list 10 to 50 from list'), { from: 10, to: 50 });
+  assert.deepEqual(list('show me 50-10'), { from: 10, to: 50 });
+  assert.deepEqual(list('between 5 and 9'), { from: 5, to: 9 });
+  assert.deepEqual(list('show my first 20'), { first: 20 });
+  assert.deepEqual(list('my last 5 anime'), { last: 5 });
+  assert.deepEqual(list('what am i watching'), { status: 'watching' });
+  assert.deepEqual(list('show my plan to watch'), { status: 'planned' });
+  assert.deepEqual(list('list'), {});
+  for (const text of ['Can you check for duplicate names?', 'any duplicates?', 'is anything saved twice']) says(text, 'duplicates');
+  says('next', 'more');
+  for (const name of ['86', '12-sai', 'Kaiju No. 8', 'did i watch 3 to 4']) says(name, 'check');
+  assert.ok(isRequest('Can you delete Naruto') && isRequest('list 10 to 50') && !isRequest('Naruto'));
 });

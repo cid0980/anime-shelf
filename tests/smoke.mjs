@@ -180,6 +180,13 @@ await say('how many have I watched?');
 await answer('You’ve watched 9 anime so far.');
 await say('thank you');
 await answer('You’re very welcome');
+await say('Can list 2 to 4 from list');
+const some = await answer('numbers 2 to 4');
+assert.equal(await some.locator('.rows li').count(), 3);
+await shot('14d-chat-list');
+await say('Can you check for duplicate names?');
+await answer(/twice|in parts/);
+await shot('14e-chat-duplicates');
 await page.goBack();
 await chat.waitFor({ state: 'hidden' });
 
