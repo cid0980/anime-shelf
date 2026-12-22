@@ -103,7 +103,7 @@ await b.waitForFunction(() => document.querySelectorAll('#view-shelf .item').len
 // Signing out leaves the list on the phone.
 await openSheet(b);
 await b.getByRole('button', { name: 'Sign out' }).click();
-await b.getByRole('button', { name: 'Sign in with Google' }).waitFor();
+await panel(b).getByRole('button', { name: 'Sign in with Google', exact: true }).waitFor();
 await close(b);
 await tab(b, 'Shelf');
 assert.equal(await items(b).count(), 2);
