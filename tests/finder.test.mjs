@@ -41,6 +41,16 @@ test('a very loose wording is only trusted when what it finds fits the title', a
   assert.equal(found.get('angel of death'), 3);
 });
 
+test('a Latin word inside a Japanese name is not the whole name', async () => {
+  const found = new Map();
+  const other = anime(1, 'Otohime CONNECTION', { title: { romaji: 'Otohime CONNECTION', native: '\u4e59\u59ebCONNECTION' } });
+  await findMatches([{ title: 'Sky of Connection' }], {
+    search: async terms => terms.map(t => (t === 'of Connection' ? [other] : [])),
+    onResult: (item, hit) => found.set(item.title, hit?.media.id ?? null),
+  });
+  assert.equal(found.get('Sky of Connection'), null);
+});
+
 test('what is left after a first import is searched at once, without the popular pages', async () => {
   let pages = 0, searched = 0;
   const items = [...Array(105)].map((_, i) => ({ title: `Odd Title ${i}` }));
