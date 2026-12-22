@@ -1,11 +1,11 @@
 // Her own page: ask Mahiru whether you have watched something. She answers from the shelf on this
 // phone, and asks AniList only when the name isn't there, or to be sure what you meant.
-import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '../ui/dom.js';
+import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, toast } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
-import { duplicateGroups, newSeasons, sorted, STATUS } from '../lib/shelf.js';
+import { duplicateGroups, newSeasons, renumberPlan, sorted, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
@@ -339,11 +339,32 @@ function count() {
   const list = store.all();
   const watched = list.filter(e => e.status === 'watched').length;
   const planned = list.filter(e => e.status === 'planned').length;
+  const offers = [planned && ['Show plan to watch', () => listed({ status: 'planned' })],
+    renumberPlan(list).length && ['Fix the double numbers', renumber]].filter(Boolean);
   return say('face', `You’ve watched ${watched} anime so far.`,
     numbering(list),
     planned ? `${planned} more ${planned === 1 ? 'is' : 'are'} waiting on your plan-to-watch list.` : null,
     watched >= 100 ? 'That’s a lot of stories. Please remember to sleep, okay?' : null,
-    planned ? options(['Show plan to watch', () => listed({ status: 'planned' })]) : null);
+    offers.length ? options(...offers) : null);
+}
+
+/** "Fix my numbers": the second of two anime with one number gets a free one. Nothing else moves. */
+function renumber() {
+  const plan = renumberPlan(store.all());
+  if (!plan.length) return say('face-yes', 'Every anime has its own number already.');
+  const changes = h('ol', { class: 'rows' }, plan.slice(0, 20).map(({ entry, to }) => h('li', null, h('button', { type: 'button', onclick: () => openDetail(entry.id) },
+    h('b', null, `${to}.`), h('span', null, entry.title), h('small', null, `was ${entry.n}`)))));
+  const change = () => {
+    const now = renumberPlan(store.all());
+    if (!now.length) return renumber();
+    const before = now.map(x => [x.entry.id, x.entry.n]);
+    const set = pairs => store.write(pairs.map(([id, n]) => store.get(id) && { ...store.get(id), n }).filter(Boolean));
+    set(now.map(x => [x.entry.id, x.to]));
+    toast('Numbers changed.', () => set(before));
+    return say('face-yes', 'Done. Every anime has its own number now.');
+  };
+  return say('face-maybe', plan.length === 1 ? 'One anime shares its number. I would change only this one:' : `${plan.length} anime share a number with another. I would change only these:`,
+    changes, plan.length > 20 ? `…and ${plan.length - 20} more.` : null, options([plan.length === 1 ? 'Change it' : 'Change them', change]));
 }
 
 function latest() {
@@ -395,7 +416,7 @@ function atNumber(n) {
   const named = list.filter(e => e.n !== n && (normalize(e.title).split(' ')[0] === String(n) || normalize(e.title) === 'no ' + n));
   const also = named.length ? ['There’s also this, by name:', rows(named)] : [];
   if (here.length === 1) return say('face', `Number ${n} is ${here[0].title}.`, cover(here[0]), ...also);
-  if (here.length) return say('face', `${here.length} anime have number ${n}:`, rows(here), ...also);
+  if (here.length) return say('face', `${here.length} anime have number ${n}:`, rows(here), ...also, options(['Fix the double numbers', renumber]));
   if (named.length) return say('face', `Nothing has number ${n}, but this is called that:`, rows(named));
   const top = Math.max(0, ...list.map(e => e.n || 0));
   return say('face-maybe', top ? `Nothing on your list has number ${n}. Your numbers go up to ${top}.` : 'Nothing on your list is numbered yet.');
@@ -494,6 +515,7 @@ async function handle(text) {
   if (intent === 'pick') return pick();
   if (intent === 'seasons') return seasons();
   if (intent === 'duplicates') return duplicates();
+  if (intent === 'renumber') return renumber();
   if (intent === 'join') return joining(name);
   if (intent === 'list') return listed(asked);
   if (intent === 'number') return atNumber(asked.n);
