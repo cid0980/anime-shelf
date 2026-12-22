@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { understand, lookUp, sameName, greeting, isRequest } from '../lib/assistant.js';
-import { renumberPlan } from '../lib/shelf.js';
+import { tidyPlan } from '../lib/shelf.js';
 
 const says = (text, intent, name) => {
   const got = understand(text);
@@ -154,11 +154,14 @@ test('a name typed without its spaces is still found', () => {
   assert.equal(lookUp('onepunchman', list).entries[0].id, 'b');
 });
 
-test('two anime with one number: the second gets a free one, nothing else moves', () => {
+test('numbers are put in order, changing as few as possible', () => {
   const e = (id, n, added = 0) => ({ id, n, title: id, status: 'watched', added });
-  const plan = renumberPlan([e('a', 1), e('b', 2), e('c', 2, 1), e('d', 4), e('f', 4, 1), e('g', 5)]);
-  assert.deepEqual(plan.map(x => [x.entry.id, x.to]), [['c', 3], ['f', 6]]);
-  assert.deepEqual(renumberPlan([e('a', 1), e('b', 2)]), []);
-  for (const said of ['fix my numbers', 'Fix the double numbers', 'can you renumber them']) assert.equal(understand(said).intent, 'renumber', said);
+  const plan = list => tidyPlan(list).map(x => [x.entry.id, x.to]);
+  // doubles fill the empty numbers first
+  assert.deepEqual(plan([e('a', 1), e('b', 2), e('c', 2, 1), e('d', 4), e('f', 4, 1), e('g', 5)]), [['c', 3], ['f', 6]]);
+  // then what is still empty closes up
+  assert.deepEqual(plan([e('a', 1), e('b', 3), e('c', 4)]), [['b', 2], ['c', 3]]);
+  assert.deepEqual(plan([e('a', 1), e('b', 2)]), []);
+  for (const said of ['fix my numbers', 'Fix the numbers', 'can you renumber them', 'no empty numbers']) assert.equal(understand(said).intent, 'renumber', said);
   assert.equal(understand('fix my list').intent, 'join');
 });

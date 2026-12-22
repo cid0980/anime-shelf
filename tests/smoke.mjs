@@ -334,6 +334,23 @@ halfNew = false;
 await broken.getByRole('button', { name: 'Repair' }).click();
 await broken.getByRole('heading', { name: 'Start your shelf' }).waitFor();
 
+// The phone clears the database: the list comes back from the spare copy, without signing in.
+{
+  const lost = await browser.newContext({ ...phone, colorScheme: 'dark' });
+  await standIn(lost);
+  const p = await lost.newPage();
+  p.on('pageerror', e => errors.push(e.message));
+  await p.goto(URL_);
+  await p.getByText('Start your shelf').waitFor();
+  await p.evaluate(async () => (await import('./lib/store.js')).write([{ id: 'mushishi', n: 1, title: 'Mushishi', status: 'watched', tried: true, added: 1 }]));
+  await p.waitForFunction(() => localStorage.getItem('anime-shelf:copy')?.includes('Mushishi'));
+  await p.evaluate(() => new Promise(done => { const q = indexedDB.deleteDatabase('anime-shelf'); q.onsuccess = q.onerror = () => done(); }));
+  await p.reload();
+  await p.getByText('came back from the spare copy').or(p.getByText('The list is back from the spare copy')).first().waitFor();
+  await p.locator('#view-shelf .item').filter({ hasText: 'Mushishi' }).waitFor();
+  await lost.close();
+}
+
 await browser.close();
 server.close();
 console.log('smoke test passed');

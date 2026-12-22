@@ -2,6 +2,7 @@
 import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './ui/dom.js';
 import { prefs, setPref } from './ui/prefs.js';
 import * as store from './lib/store.js';
+import * as keep from './lib/keep.js';
 import * as posters from './lib/posters.js';
 import * as stories from './lib/stories.js';
 import { renderShelf, renderProgress, shelfActions } from './views/shelf.js';
@@ -93,6 +94,15 @@ function takeShared() {
   else if (params.has('add') || (text && !/^https?:\/\//.test(text))) openSearch(text);
 }
 
+// Kept for More, so that a screenshot tells what happened.
+async function noteCleared(restored) {
+  if (restored) toast('Your phone had cleared the app’s storage. The list is back from the spare copy.');
+  const persisted = await navigator.storage?.persisted?.().catch(() => null);
+  const { quota, usage } = await navigator.storage?.estimate?.().catch(() => ({})) || {};
+  keep.note({ restored, persisted, free: quota ? Math.round((quota - usage) / 1e8) / 10 : null });
+  renderMore();
+}
+
 // What the shelf says while the list can't be shown yet.
 function waiting(text, retry) {
   $('#view-shelf').replaceChildren(h('div', { class: 'opening', role: 'status' }, h('p', { class: 'note' }, text),
@@ -143,8 +153,9 @@ async function start() {
   setupChat();
   waiting('Opening your list…');
   const slow = setTimeout(() => waiting('Your list is taking long to open. If Anime Shelf is also open somewhere else, such as a Chrome tab, close that. Then try again.', true), 8000);
+  let opened;
   try {
-    await store.init();
+    opened = await store.init();
   } catch (err) {
     clearTimeout(slow);
     waiting(`Your list couldn’t be opened (${err?.name || err}). It has not been deleted. Try again, or restart the phone.`, true);
@@ -152,6 +163,7 @@ async function start() {
   }
   clearTimeout(slow);
   ready = true;
+  if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened.restored);
   store.onChange((ids, info) => {
     if (info.from === 'error') toast('Saving failed. Free some space on the phone and try again.');
     renderSoon();

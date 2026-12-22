@@ -5,9 +5,10 @@ import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
-import { duplicateGroups, newSeasons, renumberPlan, sorted, STATUS } from '../lib/shelf.js';
+import { duplicateGroups, newSeasons, sorted, STATUS, tidyPlan } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
+import * as stories from '../lib/stories.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
 import { joinNow, joinSheet, waiting } from './join.js';
@@ -340,7 +341,7 @@ function count() {
   const watched = list.filter(e => e.status === 'watched').length;
   const planned = list.filter(e => e.status === 'planned').length;
   const offers = [planned && ['Show plan to watch', () => listed({ status: 'planned' })],
-    renumberPlan(list).length && ['Fix the double numbers', renumber]].filter(Boolean);
+    tidyPlan(list).length && ['Fix the numbers', renumber]].filter(Boolean);
   return say('face', `You’ve watched ${watched} anime so far.`,
     numbering(list),
     planned ? `${planned} more ${planned === 1 ? 'is' : 'are'} waiting on your plan-to-watch list.` : null,
@@ -348,23 +349,19 @@ function count() {
     offers.length ? options(...offers) : null);
 }
 
-/** "Fix my numbers": the second of two anime with one number gets a free one. Nothing else moves. */
+/** "Fix my numbers": 1, 2, 3… with none missing or used twice. Shown first, changed on a tap. */
 function renumber() {
-  const plan = renumberPlan(store.all());
-  if (!plan.length) return say('face-yes', 'Every anime has its own number already.');
-  const changes = h('ol', { class: 'rows' }, plan.slice(0, 20).map(({ entry, to }) => h('li', null, h('button', { type: 'button', onclick: () => openDetail(entry.id) },
+  const plan = tidyPlan(store.all());
+  if (!plan.length) return say('face-yes', 'Your numbers are in order: none missing, none used twice.');
+  const changes = h('ol', { class: 'rows' }, plan.slice(0, 6).map(({ entry, to }) => h('li', null, h('button', { type: 'button', onclick: () => openDetail(entry.id) },
     h('b', null, `${to}.`), h('span', null, entry.title), h('small', null, `was ${entry.n}`)))));
   const change = () => {
-    const now = renumberPlan(store.all());
-    if (!now.length) return renumber();
-    const before = now.map(x => [x.entry.id, x.entry.n]);
-    const set = pairs => store.write(pairs.map(([id, n]) => store.get(id) && { ...store.get(id), n }).filter(Boolean));
-    set(now.map(x => [x.entry.id, x.to]));
-    toast('Numbers changed.', () => set(before));
-    return say('face-yes', 'Done. Every anime has its own number now.');
+    const numbers = store.tidyNumbers();
+    toast('Numbers changed.', numbers.undo);
+    return say('face-yes', 'Done. No number is missing or used twice now.');
   };
-  return say('face-maybe', plan.length === 1 ? 'One anime shares its number. I would change only this one:' : `${plan.length} anime share a number with another. I would change only these:`,
-    changes, plan.length > 20 ? `…and ${plan.length - 20} more.` : null, options([plan.length === 1 ? 'Change it' : 'Change them', change]));
+  return say('face-maybe', plan.length === 1 ? 'Only one number has to change:' : `${plan.length} numbers have to change:`,
+    changes, plan.length > 6 ? `…and ${plan.length - 6} more, moving up or down to close the gaps.` : null, options([plan.length === 1 ? 'Change it' : 'Change them', change]));
 }
 
 function latest() {
@@ -416,7 +413,7 @@ function atNumber(n) {
   const named = list.filter(e => e.n !== n && (normalize(e.title).split(' ')[0] === String(n) || normalize(e.title) === 'no ' + n));
   const also = named.length ? ['There’s also this, by name:', rows(named)] : [];
   if (here.length === 1) return say('face', `Number ${n} is ${here[0].title}.`, cover(here[0]), ...also);
-  if (here.length) return say('face', `${here.length} anime have number ${n}:`, rows(here), ...also, options(['Fix the double numbers', renumber]));
+  if (here.length) return say('face', `${here.length} anime have number ${n}:`, rows(here), ...also, options(['Fix the numbers', renumber]));
   if (named.length) return say('face', `Nothing has number ${n}, but this is called that:`, rows(named));
   const top = Math.max(0, ...list.map(e => e.n || 0));
   return say('face-maybe', top ? `Nothing on your list has number ${n}. Your numbers go up to ${top}.` : 'Nothing on your list is numbered yet.');
@@ -466,15 +463,24 @@ function duplicates() {
 }
 
 /** "Join naruto movies": the parts saved apart, with a button that makes each story one anime. */
-function joining(name) {
+async function joining(name) {
   const words = normalize(name).split(' ').filter(Boolean);
   const about = g => {
     const titles = g.flatMap(e => [e.title, e.match?.en, e.match?.ro].filter(Boolean));
     return words.every(w => titles.some(t => normalize(t).includes(w))) || titles.some(t => tight(t).includes(tight(name)));
   };
+  // Which seasons and films belong together is read in the background; what is asked about is read now.
+  if (words.length && stories.unread().some(e => about([e]))) {
+    const wait = typing();
+    try { await stories.learn(stories.unread().filter(e => about([e]))); }
+    catch { wait.remove(); return say('face-maybe', 'I couldn’t look that up just now. Please ask me again in a minute.'); }
+    wait.remove();
+  }
   const groups = waiting().filter(g => !words.length || about(g));
-  const unread = posters.status().waiting;
-  const still = unread ? `I’m still looking up ${unread} of your titles, and only those found can be joined. Ask me again after that.` : null;
+  const matching = posters.status().waiting, reading = words.length ? 0 : stories.unread().length;
+  if (reading) stories.start();
+  const still = matching ? `I’m still looking up ${matching} of your titles, and only those found can be joined. Ask me again after that.`
+    : reading ? `I’m still reading the seasons and films of ${reading} anime, so there may be more. Ask me again in a few minutes.` : null;
   // No seasons or films to join, but the same name may be on the list twice.
   const twice = words.length && !groups.length ? duplicateGroups(store.all()).filter(about) : [];
   if (twice.length) return say('face-maybe', 'I don’t see a season or film of it to join, but the name is saved twice:', ...twice.slice(0, 5).map(g => rows(g)), still,

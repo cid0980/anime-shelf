@@ -5,6 +5,7 @@ import { install, installed, canPrompt } from '../ui/install.js';
 import { totals } from '../lib/stats.js';
 import { duplicateGroups, needsCheck } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
+import * as keep from '../lib/keep.js';
 import * as posters from '../lib/posters.js';
 import { openImport } from './importer.js';
 import { openDetail } from './detail.js';
@@ -23,8 +24,8 @@ export function duplicatesSheet() {
         h('button', { class: 'plain', onclick: () => openDetail(e.id) }, poster(e)),
         h('span', { class: 'text' }, h('span', { class: 'title' }, e.title), h('span', { class: 'meta' }, details(e.match, [e.n && '#' + e.n]))),
         h('button', { class: 'text-btn danger', onclick: () => {
-          const old = store.remove(e.id);
-          toast(`Removed ${old.title}`, () => store.put({ ...old, deleted: false }));
+          const old = store.remove(e.id), numbers = store.tidyNumbers();
+          toast(`Removed ${old.title}`, () => { numbers.undo(); store.put({ ...old, deleted: false }); });
           duplicatesSheet();
         } }, 'Remove')))))]
     : [h('p', { class: 'note' }, 'No duplicates.')], { tall: true });
@@ -69,5 +70,7 @@ export function renderMore() {
     installed() ? '' : line('Install on this phone', canPrompt() ? 'Opens like any other app' : '', install),
     h('div', { class: 'setting' }, h('span', null, 'Look'),
       segmented({ auto: 'Auto', light: 'Light', dark: 'Dark' }, prefs.theme, v => { setPref('theme', v); document.dispatchEvent(new Event('theme')); }, 'Look')),
+    keep.history().map(e => h('p', { class: 'note small' }, `The phone cleared the app’s storage: ${new Date(e.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. `
+      + `${e.restored ? `${e.restored} came back from the spare copy` : 'No spare copy was left'}. Protected: ${e.persisted ? 'yes' : 'no'}${e.free != null ? `, ${e.free} GB free for apps` : ''}.`)),
     h('p', { class: 'note small' }, 'Your shelf is saved on this device, and online only if you sign in. Names are sent to AniList (anilist.co) to find posters and details.'));
 }

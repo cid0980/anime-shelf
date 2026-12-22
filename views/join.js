@@ -14,9 +14,10 @@ export function joinNow(groups) {
     const { keep, gone } = join(g);
     return [keep, ...gone.map(e => ({ ...e, deleted: true }))];
   }));
+  const numbers = store.tidyNumbers();
   tick();
   const joined = before.length - groups.length;
-  toast(`Joined. ${joined} fewer on your count.`, () => store.write(before.map(e => ({ ...e, deleted: false }))));
+  toast(`Joined. ${joined} fewer on your count.`, () => { numbers.undo(); store.write(before.map(e => ({ ...e, deleted: false }))); });
   return joined;
 }
 

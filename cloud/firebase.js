@@ -1,6 +1,6 @@
 // Google sign-in and the database. The build bundles this into vendor/cloud.js.
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, connectAuthEmulator } from 'firebase/auth';
+import { initializeAuth, browserLocalPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut, connectAuthEmulator } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore/lite';
 import config from './config.js';
 import { createRemote } from './remote.js';
@@ -8,7 +8,8 @@ import { createRemote } from './remote.js';
 /** emulators is only set by the automated test: {auth: url, firestore: [host, port]}. */
 export function connect(emulators) {
   const app = initializeApp(config);
-  const auth = getAuth(app);
+  // Kept where the spare copy of the list is: the phone has cleared databases, and with them the sign-in.
+  const auth = initializeAuth(app, { persistence: [browserLocalPersistence, indexedDBLocalPersistence], popupRedirectResolver: browserPopupRedirectResolver });
   const db = getFirestore(app);
   if (emulators) {
     connectAuthEmulator(auth, emulators.auth, { disableWarnings: true });

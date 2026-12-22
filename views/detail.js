@@ -88,9 +88,9 @@ export function openDetail(id) {
       h('button', { class: 'text-btn', onclick: () => openPosterPicker(id) }, m ? 'Change poster' : 'Find poster'),
       m ? h('a', { class: 'text-btn', href: 'https://anilist.co/anime/' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Open on AniList') : null,
       h('button', { class: 'text-btn danger', onclick: () => {
-        const old = store.remove(id);
+        const old = store.remove(id), numbers = store.tidyNumbers();
         closeSheet();
-        toast(`Removed ${old.title}`, () => store.put({ ...old, deleted: false }));
+        toast(`Removed ${old.title}`, () => { numbers.undo(); store.put({ ...old, deleted: false }); });
       } }, 'Remove')),
   ], { onClose: save });
 }

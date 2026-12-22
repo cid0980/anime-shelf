@@ -34,10 +34,14 @@ export function openImport(prefill = '') {
     if (!plan.fresh.length) return;
     const list = buildImport(plan.fresh, status, store.all(), store.freeId, store.make);
     store.write(list);
+    const numbers = store.tidyNumbers();
     setPref('postersPaused', false);
     setPref('filter', 'all');
     closeSheet();
-    toast(`Added ${list.length} to your shelf`, () => store.write(list.map(e => ({ ...e, deleted: true }))));
+    toast(`Added ${list.length} to your shelf${numbers.changed ? ', numbers put in order' : ''}`, () => {
+      numbers.undo();
+      store.write(list.map(e => ({ ...store.raw(e.id), deleted: true })));
+    });
     posters.restart();
   });
 
