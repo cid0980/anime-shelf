@@ -92,7 +92,7 @@ const mediaBits = media => {
 /** The same for an anime found online. */
 function mediaCard(media, small = false) {
   shown.set(String(media.id), media);
-  return h('button', { type: 'button', class: 'cover' + (small ? ' small' : ''), 'data-media': media.id, onclick: () => openPreview(media) }, mediaBits(media));
+  return h('button', { type: 'button', class: 'cover' + (small ? ' small' : ''), 'data-media': media.id, onclick: () => preview(media) }, mediaBits(media));
 }
 
 /** A season or film that is new in something already watched. */
@@ -311,6 +311,9 @@ function others(media) {
 }
 
 /** Adds the whole story as one anime, under the name of its first series. */
+/** Adding from here looks for the whole story first: a new season joins its anime. */
+const preview = media => openPreview(media, [media], status => add(media, status));
+
 async function add(media, status) {
   const wait = typing();
   const members = await storyOf(media);
@@ -325,7 +328,7 @@ async function add(media, status) {
   if (main.id !== media.id && status === 'watched') store.write([e = { ...store.get(e.id), also: [media.id] }]);
   return say('face-yes', status === 'watched'
     ? `Done. I’ve written it down as #${e.n}. Tell me how you liked it someday.`
-    : 'I’ve kept it on your plan-to-watch list for you.', cover(e));
+    : status === 'planned' ? 'I’ve kept it on your plan-to-watch list for you.' : `Done. I’ve written it down as ${STATUS[status].toLowerCase()}.`, cover(e));
 }
 
 async function addByName(name, status) {
@@ -685,7 +688,7 @@ export function setupChat() {
   log().addEventListener('click', ev => {
     const node = ev.target.closest('.cover.kept');
     if (node?.dataset.entry || node?.dataset.open) openDetail(node.dataset.entry || node.dataset.open);
-    else if (node && shown.has(node.dataset.media)) openPreview(shown.get(node.dataset.media));
+    else if (node && shown.has(node.dataset.media)) preview(shown.get(node.dataset.media));
   });
   // The keyboard takes half the screen: keep the latest message in sight.
   addEventListener('resize', () => { if (open) toEnd(); });

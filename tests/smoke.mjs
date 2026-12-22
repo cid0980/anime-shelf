@@ -215,6 +215,12 @@ assert.match(await ideas.locator('.cover').first().textContent(), /Planetes.*Bec
 await shot('14g-chat-suggest');
 await ideas.getByRole('button', { name: 'Show me more' }).click();
 assert.match(await (await answer(/Barakamon/)).locator('.cover').first().textContent(), /Barakamon/);
+// Adding from a card in the chat answers there.
+await chat.locator('.msg.her .cover').filter({ hasText: 'Barakamon' }).last().click();
+await page.locator('#panel').getByRole('button', { name: 'Planned', exact: true }).click();
+await page.locator('#panel').waitFor({ state: 'hidden' });
+await answer('plan-to-watch list');
+await page.getByRole('button', { name: 'Undo' }).click();
 await say('Can list 2 to 4 from list');
 const some = await answer('numbers 2 to 4');
 assert.equal(await some.locator('.rows li').count(), 3);

@@ -51,10 +51,11 @@ export function onShelf(media) {
 const shelfEntryFor = members => members.map(onShelf).find(Boolean) || null;
 
 /** A closer look at a search result, with every way of adding it. `members` are the parts of its story. */
-export function openPreview(media, members = [media]) {
+export function openPreview(media, members = [media], add = null) {
   const have = shelfEntryFor(members);
   if (have) return openDetail(have.id);
   const m = slim(media), name = m.en || m.ro;
+  add ||= status => addEntry(name, status, { ...m, sure: true }, members.map(part));
   const others = members.filter(x => x.id !== media.id).map(x => part(x));
   openSheet('Add', [
     h('div', { class: 'hero', style: m.big && `--art:url("${m.big}")` }, poster({ title: name, match: m }, true), h('div', { class: 'text' },
@@ -64,7 +65,7 @@ export function openPreview(media, members = [media]) {
       m.genres.length ? h('p', { class: 'meta' }, m.genres.join(', ')) : null)),
     h('p', { class: 'label' }, 'Add as'),
     h('div', { class: 'seg' }, ['watched', 'watching', 'planned', 'dropped'].map(s =>
-      h('button', { type: 'button', onclick: () => { addEntry(name, s, { ...m, sure: true }, members.map(part)); closeSheet(); } }, s === 'planned' ? 'Planned' : STATUS[s]))),
+      h('button', { type: 'button', onclick: () => { add(s); closeSheet(); } }, s === 'planned' ? 'Planned' : STATUS[s]))),
     others.length ? h('p', { class: 'note' }, 'Counted as one anime with: ', others.slice(0, 6).map(p => p.t).join(', '), others.length > 6 ? ' and more.' : '.') : null,
     h('div', { class: 'links' }, h('a', { class: 'text-btn', href: 'https://anilist.co/anime/' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Open on AniList')),
   ]);
