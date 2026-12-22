@@ -23,3 +23,10 @@ test('what is coming is listed soonest first', () => {
   const e = { id: 'a', title: 'x', status: 'watched', match: { id: 1 }, parts: [coming(2, null), coming(3, 2028), coming(4, 2027), part(media(5, { seasonYear: 2027, status: 'RELEASING', episodes: 12 }))] };
   assert.deepEqual(newSeasons([e], new Set(), 2027).map(x => x.part.id), [5, 4, 3, 2]);
 });
+
+test('the word "anime" after a name is not part of it', async () => {
+  const { pickMatch, searchTerms } = await import('../lib/parse.js');
+  assert.equal(searchTerms('overtake anime')[0].q, 'overtake');
+  const show = media(1, { title: { romaji: 'Overtake!' } }), mini = media(2, { title: { romaji: 'Overtake! Extra' }, synonyms: ['Overtake! Mini Anime'], format: 'ONA' });
+  assert.equal(pickMatch('overtake anime', [mini, show]).media.id, 1);
+});
