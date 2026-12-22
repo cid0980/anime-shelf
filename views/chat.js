@@ -11,6 +11,7 @@ import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import * as stories from '../lib/stories.js';
 import { openDetail } from './detail.js';
+import { prefs } from '../ui/prefs.js';
 import { openImport } from './importer.js';
 import { joinNow, joinSheet, waiting } from './join.js';
 import { duplicatesSheet } from './more.js';
@@ -577,7 +578,9 @@ function joinAnswer(words, about) {
   const groups = waiting().filter(g => !words.length || about(g));
   const matching = posters.status().waiting, reading = words.length ? 0 : stories.unread().length;
   if (reading) stories.start();
-  const still = matching ? `I’m still looking up ${matching} of your titles, and only those found can be joined. Ask me again after that.`
+  if (matching && !prefs.postersPaused) posters.start(); // in case it had stopped
+  const still = matching && prefs.postersPaused ? `${matching} of your titles aren’t looked up yet because posters are paused. Tap Resume on the shelf, then ask me again.`
+    : matching ? `I’m still looking up ${matching} of your titles (about ${Math.ceil(matching / 20) + 1} minutes with the app open), and only those found can be joined. Ask me again after that.`
     : reading ? `I’m still reading the seasons and films of ${reading} anime, so there may be more. Ask me again in a few minutes.` : null;
   // No seasons or films to join, but the same name may be on the list twice.
   const twice = words.length && !groups.length ? duplicateGroups(store.all()).filter(about) : [];

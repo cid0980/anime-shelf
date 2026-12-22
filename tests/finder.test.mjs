@@ -11,6 +11,7 @@ test('a long list is settled from the popular anime first, and only the rest is 
     [...titles.slice(50).map((t, i) => anime(i + 51, t)), anime(90, 'Attack on Titan', { synonyms: ['SnK', 'AoT'] }), anime(91, 'Haikyu!!', { synonyms: ['Haikyu'] })], []];
   const found = new Map(), searched = [];
   await findMatches(items, {
+    long: 40,
     popular: async page => pages[page - 1] || [],
     search: async terms => { searched.push(...terms); return terms.map(() => []); },
     onResult: (item, hit) => found.set(item.title, hit?.media.id ?? null),
@@ -22,4 +23,12 @@ test('a long list is settled from the popular anime first, and only the rest is 
   assert.equal(found.get('Haikyu (all seasons)'), 91);
   assert.ok(searched.every(t => !/^story number/i.test(t)), 'what was found is not searched again');
   assert.equal(found.get('something nobody watches'), null);
+});
+
+test('what is left after a first import is searched at once, without the popular pages', async () => {
+  let pages = 0, searched = 0;
+  const items = [...Array(105)].map((_, i) => ({ title: `Odd Title ${i}` }));
+  await findMatches(items, { popular: async () => { pages++; return []; }, search: async terms => { searched += terms.length; return terms.map(() => []); }, onResult: () => {} });
+  assert.equal(pages, 0);
+  assert.ok(searched >= 105);
 });
