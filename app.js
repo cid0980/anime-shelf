@@ -1,5 +1,5 @@
 // Starts the app and moves between its screens.
-import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen, enter } from './ui/dom.js';
+import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen, enter, whenFree } from './ui/dom.js';
 import { prefs, setPref } from './ui/prefs.js';
 import * as store from './lib/store.js';
 import * as keep from './lib/keep.js';
@@ -56,7 +56,8 @@ function render() {
   if (tab === 'seasons') seasonsChanged();
 }
 let frame = 0;
-const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); refreshChat(); seasonsDot(); }); };
+const redraw = () => { render(); refreshSearch(); refreshChat(); seasonsDot(); };
+const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; whenFree(redraw); }); };
 // New entries get their seasons and films looked up a little later, also while a long list is still being matched.
 let soon = 0;
 const learnSoon = () => { soon ||= setTimeout(() => { soon = 0; stories.start(); }, 4000); };
@@ -232,20 +233,21 @@ async function start() {
   clearTimeout(slow);
   ready = true;
   if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened);
-  posters.onProgress(renderProgress);
+  posters.onProgress(() => whenFree(renderProgress));
   posters.onDone((total, missing) => {
     toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found');
     learnSoon();
   });
   stories.onProgress(s => {
-    seasonsChanged();
+    whenFree(seasonsChanged);
     if (!s.running) { seasonsDot(); offerJoin(); }
   });
   document.addEventListener('actions', render);
-  onSyncChange(() => {
+  const synced = () => {
     renderMore();
     if (!store.all().length) renderShelf(); // it may be coming back from the online copy
-  });
+  };
+  onSyncChange(() => whenFree(synced));
   startSync();
   render();
   backToPlace();

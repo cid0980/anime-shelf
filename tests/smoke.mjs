@@ -165,7 +165,14 @@ await page.locator('#panel').waitFor();
 assert.match(await page.locator('#panel').innerHTML(), /Steins;Gate/);
 await page.goBack();
 await page.locator('#panel').waitFor({ state: 'hidden' });
-await button('Mark Frieren Season 2 as watched').click();
+// Something saved in the background while the finger is down must not lose the tap.
+const mark = button('Mark Frieren Season 2 as watched');
+await mark.scrollIntoViewIfNeeded();
+const spot = await mark.boundingBox();
+await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+await page.mouse.down();
+await page.evaluate(async () => { const s = await import('./lib/store.js'); s.write([{ ...s.all()[0] }], { derived: true }); await new Promise(r => setTimeout(r, 200)); });
+await page.mouse.up();
 await page.getByText('Counted under Frieren').waitFor();
 await page.waitForFunction(() => document.querySelectorAll('#view-seasons .item').length === 1);
 // Only what was tapped changes: nothing on the screen rises in or loads again.

@@ -1,4 +1,18 @@
 // Small DOM helpers. Text always goes in as text; only the fixed icons below use innerHTML.
+// A screen redrawn under a finger loses the tap: the button that was pressed is no longer there. So what
+// redraws by itself waits until the finger is lifted (or three seconds, should the lifting never be told).
+let pressed = 0;
+const held = new Set();
+const flush = () => { if (!pressed) for (const draw of [...held]) { held.delete(draw); draw(); } };
+const lift = () => { pressed = 0; setTimeout(flush, 60); }; // the click itself comes just after
+globalThis.addEventListener?.('pointerdown', () => { pressed = Date.now(); }, true);
+globalThis.addEventListener?.('pointerup', lift, true);
+globalThis.addEventListener?.('pointercancel', lift, true);
+export function whenFree(draw) {
+  if (pressed && Date.now() - pressed < 3000) held.add(draw);
+  else draw();
+}
+
 const PATHS = {
   shelf: 'M4 5.5h4v13H4zM10 5.5h4v13h-4zM16.2 6.3l3.6-.9 2.9 12.6-3.6.9z',
   search: 'M10.5 17a6.5 6.5 0 1 1 0-13 6.5 6.5 0 0 1 0 13zM15.5 15.5 20 20',
