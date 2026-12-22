@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseList, normalize, searchTerms, similarity, pickMatch } from '../lib/parse.js';
+import { parseList, normalize, searchTerms, similarity, pickMatch, writtenAs } from '../lib/parse.js';
 
 test('reads numbered, bulleted and plain lines', () => {
   const got = parseList('Anime list:\r\n640) Mushishi\n 12. Monster\n- [x] Pluto\n• Baccano!\n3-gatsu no Lion\n\n7]Frieren');
@@ -56,4 +56,12 @@ test('an official title beats a nickname of something obscure', () => {
   assert.ok(got.sure);
   // A nickname still finds its anime when nothing is really called that.
   assert.equal(pickMatch('KnY', [media(3, 'Demon Slayer: Kimetsu no Yaiba', 1000000, 'TV', ['KnY'])]).media.id, 3);
+});
+
+test('a name saved cut short is still the same anime', () => {
+  const media = { title: { english: 'The Wrong Way to Use Healing Magic', romaji: 'Chiyu Mahou no Machigatta Tsukaikata' }, synonyms: [] };
+  assert.ok(writtenAs(media, 'the wrong way to use healing'));
+  assert.ok(writtenAs(media, 'chiyu mahou no machigatta tsukaikata'));
+  assert.ok(!writtenAs(media, 'the wrong way'));
+  assert.ok(!writtenAs({ title: { english: 'Sword Art Online Alternative: Gun Gale Online' } }, 'sword art online'));
 });

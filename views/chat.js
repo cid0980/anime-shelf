@@ -3,7 +3,7 @@
 import { h, $, icon, poster, details, iconButton, openSheet, closeSheet, pushLayer, popLayer, toast } from '../ui/dom.js';
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
-import { normalize, plain, slim, pickMatch, tight } from '../lib/parse.js';
+import { normalize, plain, slim, pickMatch, tight, writtenAs } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, newSeasons, sorted, STATUS, tidyPlan } from '../lib/shelf.js';
 import { suggest } from '../lib/suggest.js';
@@ -170,19 +170,26 @@ async function storyOf(media) {
 /** The entry it counts under, even when the list has another part of the story. */
 const storyOwner = async media => onShelf(media) || (await storyOf(media)).map(onShelf).find(Boolean) || null;
 
-/** An anime called exactly this that isn't on the list: "Naruto" when the list only has "Boruto". */
-async function namesake(name) {
+/** The anime called exactly this, and the entry it counts under if the list has it. */
+async function called(name) {
   const wait = typing();
   try {
     // Its own title, so that a nickname of something obscure doesn't make her doubt the obvious one.
-    const match = (await findOnline(name)).find(m => isTitle(name, m));
-    return match && !(await storyOwner(match)) ? match : null;
+    const media = (await findOnline(name)).find(m => isTitle(name, m));
+    return media ? { media, owner: await storyOwner(media) } : {};
   } catch {
-    return null;
+    return {};
   } finally {
     wait.remove();
   }
 }
+/** One that isn't on the list: "Naruto" when the list only has "Boruto". */
+const namesake = async name => { const { media, owner } = await called(name); return media && !owner ? media : null; };
+
+/** The list has it under its own entry, though perhaps not under this name. */
+const onList = (media, owner) => (owner.match?.id === media.id || (!owner.match?.sure && writtenAs(media, owner.title))
+  ? answer([owner], `You’ve watched it. On your list it’s “${owner.title}”.`)
+  : answer([owner], null, part(media)));
 
 // ---- answers
 
@@ -238,7 +245,9 @@ async function check(name) {
   }
   if (kind === 'close') {
     const near = entries.slice(0, 3);
-    const other = await namesake(name);
+    const { media, owner } = await called(name);
+    if (owner) return onList(media, owner);
+    const other = media;
     if (other) {
       offer(other, 'You haven’t watched it yet. Shall I add it for you?');
       return say('face-maybe', 'Or did you mean one of these, on your list?', near.map(e => cover(e, true, () => ask(e.title, () => answer([e])))));
@@ -277,10 +286,7 @@ async function lookOnline(name) {
   const rest = media.filter(m => m !== top);
   if (owner) {
     // Another name for something on the list, one of its parts, or only something that sounds like it.
-    if (sameName(name, top)) {
-      return owner.match?.id === top.id ? answer([owner], `You’ve watched it. On your list it’s “${owner.title}”.`)
-        : answer([owner], null, part(top));
-    }
+    if (sameName(name, top)) return onList(top, owner);
     pending = { yes: () => answer([owner]), no: () => others(rest) };
     return say('face-maybe', lead('Hmm…'), 'I’m not sure, did you mean this one? It’s on your list.', cover(owner),
       options(['Yes, that one', pending.yes], ['No, something else', pending.no]));

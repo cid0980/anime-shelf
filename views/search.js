@@ -2,7 +2,7 @@
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, openSheet, closeSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
 import { group, ownerOf, part, SERIES } from '../lib/franchise.js';
-import { plain, slim, normalize, pickMatch } from '../lib/parse.js';
+import { plain, slim, normalize, pickMatch, writtenAs } from '../lib/parse.js';
 import { findOnShelf, baseTitle, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
@@ -46,7 +46,7 @@ export function onShelf(media) {
   const list = store.all();
   const names = [m.en, m.ro].filter(Boolean).map(baseTitle).filter(Boolean);
   // Entries still without a sure poster are compared by name, so a half-finished import doesn't invite duplicates.
-  return ownerOf(m.id, list) || list.find(e => !e.match?.sure && names.includes(baseTitle(e.title))) || null;
+  return ownerOf(m.id, list) || list.find(e => !e.match?.sure && (names.includes(baseTitle(e.title)) || writtenAs(media, e.title))) || null;
 }
 const shelfEntryFor = members => members.map(onShelf).find(Boolean) || null;
 
