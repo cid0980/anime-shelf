@@ -94,7 +94,7 @@ function mediaCard(media, small = false) {
 }
 
 /** A season or film that is new in something already watched. */
-const partCard = ({ from, part: p }) => h('button', { type: 'button', class: 'cover small', onclick: () => openDetail(from.id) },
+const partCard = ({ from, part: p }) => h('button', { type: 'button', class: 'cover small', 'data-open': from.id, onclick: () => openDetail(from.id) },
   poster({ title: p.t, match: { cover: p.c, big: p.c } }),
   caption(p.t, p.s === 'NOT_YET_RELEASED' ? 'Not out yet' : p.s === 'RELEASING' ? 'Airing now' : p.y && `Out since ${p.y}`, `New in ${from.title}`));
 
@@ -109,6 +109,29 @@ async function settle(id) {
     const now = store.get(id);
     if (best?.sure && now && !now.match) store.write([{ ...now, tried: true, match: { ...slim(best.media), sure: true } }], { derived: true });
   } catch { /* the background job will find it later */ }
+}
+
+const KEPT = 'chat'; // sessionStorage: the conversation, while the app restarts itself for a new version
+
+export function keepChat() {
+  if (!log().querySelector('.msg.me')) return; // only her greeting: nothing to keep
+  const copy = log().cloneNode(true);
+  for (const node of copy.querySelectorAll('.replies, .typing')) node.remove();
+  for (const node of copy.querySelectorAll('.cover')) node.classList.add('kept');
+  for (const img of copy.querySelectorAll('.poster img')) img.classList.add('in');
+  try { sessionStorage.setItem(KEPT, JSON.stringify({ html: copy.innerHTML, shown: [...shown] })); } catch { /* too long to keep */ }
+}
+
+function restoreChat() {
+  let kept;
+  try { kept = JSON.parse(sessionStorage.getItem(KEPT)); } catch { /* damaged: start afresh */ }
+  sessionStorage.removeItem(KEPT);
+  if (!kept) return false;
+  log().innerHTML = kept.html; // the app's own elements, as they were before the restart
+  for (const [id, media] of kept.shown) shown.set(id, media);
+  refreshChat();
+  toEnd();
+  return true;
 }
 
 export function refreshChat() {
@@ -578,8 +601,8 @@ export function openChat(text = '') {
     document.body.classList.add('chatting');
     pushLayer(hide);
   }
-  if (!log().childElementCount) intro();
-  else toEnd();
+  if (log().childElementCount) toEnd();
+  else if (!restoreChat()) intro();
   if (text) send(text);
 }
 
@@ -591,6 +614,12 @@ export function setupChat() {
     send(input().value);
     input().value = '';
     input().focus();
+  });
+  // Covers brought back after a restart have lost their own tap.
+  log().addEventListener('click', ev => {
+    const node = ev.target.closest('.cover.kept');
+    if (node?.dataset.entry || node?.dataset.open) openDetail(node.dataset.entry || node.dataset.open);
+    else if (node && shown.has(node.dataset.media)) openPreview(shown.get(node.dataset.media));
   });
   // The keyboard takes half the screen: keep the latest message in sight.
   addEventListener('resize', () => { if (open) toEnd(); });

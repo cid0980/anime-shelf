@@ -8,7 +8,7 @@ import * as stories from './lib/stories.js';
 import { renderShelf, renderProgress, shelfActions } from './views/shelf.js';
 import { openSearch, setupSearch, refreshSearch } from './views/search.js';
 import { renderSeasons, seasonsChanged } from './views/seasons.js';
-import { openChat, setupChat, refreshChat } from './views/chat.js';
+import { openChat, setupChat, refreshChat, keepChat } from './views/chat.js';
 import { greeting } from './lib/assistant.js';
 import { renderMore } from './views/more.js';
 import { openImport } from './views/importer.js';
@@ -116,17 +116,18 @@ function keepUpToDate() {
   let had = !!sw.controller, ready = false, reloading = false, shownAt = Date.now();
   const busy = () => isSheetOpen() || document.body.matches('.searching, .chatting') ||
     [...document.querySelectorAll('textarea, input:not([type=file])')].some(x => x.value.trim() && x.offsetParent);
-  const apply = () => {
-    if (!ready || reloading || busy()) return;
+  const restart = () => {
     reloading = true;
     sessionStorage.setItem('at', String(tab === 'shelf' ? scrollY : 0));
+    keepChat();
     location.reload();
   };
+  const apply = () => { if (ready && !reloading && !busy()) restart(); };
   sw.addEventListener('controllerchange', () => {
     if (!had) { had = true; return; } // the first install
     ready = true;
     if (document.visibilityState === 'hidden' || Date.now() - shownAt < 10000) apply();
-    if (!reloading) toast('A new version is ready.', () => location.reload(), 'Restart');
+    if (!reloading) toast('A new version is ready.', restart, 'Restart');
   });
   sw.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
     // Android keeps the app alive for days, so look again each time it comes back to the screen.
@@ -136,6 +137,18 @@ function keepUpToDate() {
       reg.update().catch(() => {});
     });
   }).catch(() => {});
+}
+
+// After restarting itself for a new version, the list is where it was left.
+function backToPlace() {
+  const at = Number(sessionStorage.getItem('at'));
+  sessionStorage.removeItem('at');
+  let frames = 90; // the rows arrive in slices
+  const go = () => {
+    if (document.documentElement.scrollHeight >= at + innerHeight || !frames--) scrollTo(0, at);
+    else requestAnimationFrame(go);
+  };
+  if (at > 0) go();
 }
 
 async function start() {
@@ -185,6 +198,7 @@ async function start() {
   });
   startSync();
   render();
+  backToPlace();
   takeShared();
   navigator.storage?.persist?.().catch(() => {});
   if (!prefs.postersPaused) posters.start();

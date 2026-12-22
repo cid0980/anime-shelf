@@ -72,7 +72,7 @@ const ask = () => askBlock ||= h('div', { class: 'ask' },
 // Rows are built once and reused. With hundreds of titles, building them all again on every change or
 // tab switch made the phone stutter. An edited entry is a new object, so it gets a new row.
 const rows = new WeakMap(), headings = new Map();
-let shownAs = '', later = 0;
+let shownAs = '', later = 0, pause = 0;
 
 function rowFor(e, showStatus) {
   const key = prefs.layout + showStatus;
@@ -96,11 +96,12 @@ function arrange(ul, nodes) {
 // A first screenful at once and the rest in slices, so the list appears without a wait.
 function fill(ul, makers, first) {
   cancelAnimationFrame(later);
+  clearTimeout(pause);
   if (!first) return arrange(ul, makers.map(make => make()));
   let i = 0;
   const slice = n => {
     ul.append(...makers.slice(i, i += n).map(make => make()));
-    if (i < makers.length) later = requestAnimationFrame(() => setTimeout(() => slice(80)));
+    if (i < makers.length) later = requestAnimationFrame(() => { pause = setTimeout(() => slice(80)); });
   };
   ul.replaceChildren();
   slice(30);
