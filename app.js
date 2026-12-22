@@ -1,5 +1,5 @@
 // Starts the app and moves between its screens.
-import { $, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './ui/dom.js';
+import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './ui/dom.js';
 import { prefs, setPref } from './ui/prefs.js';
 import * as store from './lib/store.js';
 import * as posters from './lib/posters.js';
@@ -19,6 +19,7 @@ window.started = true; // boot.js offers a repair when this is never reached
 const VIEWS = ['shelf', 'seasons', 'more'];
 const TITLES = { shelf: 'Anime Shelf', seasons: 'New seasons', more: 'More' };
 let tab = 'shelf';
+let ready = false; // the list has been read from the phone. Until then it must not look empty.
 
 function applyTheme() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
@@ -37,6 +38,7 @@ function header() {
 
 function render() {
   header();
+  if (!ready) return;
   if (tab === 'shelf') renderShelf();
   if (tab === 'more') renderMore();
   if (tab === 'seasons') seasonsChanged();
@@ -63,7 +65,7 @@ function show(next) {
     for (const v of VIEWS) $('#view-' + v).hidden = v !== tab;
     for (const x of document.querySelectorAll('.nav button')) x.toggleAttribute('aria-current', x.dataset.tab === tab);
     render();
-    if (tab === 'seasons') renderSeasons();
+    if (tab === 'seasons' && ready) renderSeasons();
     scrollTo(0, 0);
   };
   if (document.startViewTransition) document.startViewTransition(paint).ready.catch(() => {}); // skipped transitions are fine
@@ -71,6 +73,7 @@ function show(next) {
 }
 
 function go(next) {
+  if (!ready && (next === 'search' || next === 'mahiru')) return toast('Your list is still opening.');
   if (next === 'search') return openSearch();
   if (next === 'mahiru') return openChat();
   if (next === tab) return scrollTo({ top: 0, behavior: 'smooth' });
@@ -88,6 +91,12 @@ function takeShared() {
   if (params.has('ask')) openChat(text);
   else if (text.includes('\n')) openImport(text);
   else if (params.has('add') || (text && !/^https?:\/\//.test(text))) openSearch(text);
+}
+
+// What the shelf says while the list can't be shown yet.
+function waiting(text, retry) {
+  $('#view-shelf').replaceChildren(h('div', { class: 'opening', role: 'status' }, h('p', { class: 'note' }, text),
+    retry ? h('button', { class: 'btn primary wide', onclick: () => location.reload() }, 'Try again') : ''));
 }
 
 // A new version takes over by itself: at once if the app was only just opened or returned to, otherwise
@@ -132,12 +141,17 @@ async function start() {
   });
   setupSearch();
   setupChat();
+  waiting('Opening your list…');
+  const slow = setTimeout(() => waiting('Your list is taking long to open. If Anime Shelf is also open somewhere else, such as a Chrome tab, close that. Then try again.', true), 8000);
   try {
     await store.init();
-  } catch {
-    $('#view-shelf').textContent = 'This browser won’t let the app save anything. Open it in Chrome, outside private browsing.';
+  } catch (err) {
+    clearTimeout(slow);
+    waiting(`Your list couldn’t be opened (${err?.name || err}). It has not been deleted. Try again, or restart the phone.`, true);
     return;
   }
+  clearTimeout(slow);
+  ready = true;
   store.onChange((ids, info) => {
     if (info.from === 'error') toast('Saving failed. Free some space on the phone and try again.');
     renderSoon();
@@ -153,7 +167,10 @@ async function start() {
     if (!s.running) offerJoin();
   });
   document.addEventListener('actions', render);
-  onSyncChange(renderMore);
+  onSyncChange(() => {
+    renderMore();
+    if (!store.all().length) renderShelf(); // it may be coming back from the online copy
+  });
   startSync();
   render();
   takeShared();

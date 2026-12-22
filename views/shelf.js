@@ -7,7 +7,7 @@ import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
 import { openSearch } from './search.js';
-import { openSync } from './sync.js';
+import { openSync, syncStatus } from './sync.js';
 import { joinSheet, waiting } from './join.js';
 
 const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Plan to watch', dropped: 'Dropped', check: 'Check posters' };
@@ -118,6 +118,16 @@ export function renderShelf() {
   const view = $('#view-shelf');
   if (!view || view.hidden) return;
   const list = store.all();
+  // Synced before but nothing here: the list is online, so don't invite pasting it all again.
+  if (!list.length && prefs.sync) {
+    view.replaceChildren(h('section', { class: 'empty welcome' },
+      h('img', { src: 'art/welcome.webp', alt: '', width: '496', height: '820' }),
+      h('h2', null, 'Your list is saved online'),
+      h('p', { role: 'status' }, `${syncStatus()}. It comes back here once the phone is connected, so there is no need to paste it again.`),
+      h('button', { class: 'btn primary', onclick: () => openSync() }, 'Open sync'),
+      h('button', { class: 'text-btn muted', onclick: () => openSearch() }, 'Search and add')));
+    return;
+  }
   if (!list.length) {
     view.replaceChildren(h('section', { class: 'empty welcome' },
       h('img', { src: 'art/welcome.webp', alt: '', width: '496', height: '820' }),

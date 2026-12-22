@@ -5,7 +5,7 @@ import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import { syncOnce } from '../lib/sync.js';
 
-let cloud = null, loading = null, user = null;
+let cloud = null, loading = null, user = null, answered = false; // answered: sign-in has been checked
 let state = 'idle', at = 0, timer = 0, running = false, again = false;
 const listeners = new Set();
 const changed = () => listeners.forEach(fn => fn());
@@ -16,6 +16,7 @@ function load() {
     cloud = m.connect(globalThis.__emulators);
     cloud.onUser(u => {
       user = u;
+      answered = true;
       if (u) { setPref('sync', true); run(); }
       changed();
     });
@@ -61,7 +62,10 @@ async function checkAll() {
 }
 
 export function syncStatus() {
-  if (!user) return prefs.sync ? 'Connecting…' : 'Sign in with Google to keep a copy online';
+  if (!user) {
+    if (!prefs.sync) return 'Sign in with Google to keep a copy online';
+    return answered ? 'Signed out on this phone. Tap to sign in again' : 'Connecting…';
+  }
   if (state === 'syncing') return 'Syncing…';
   if (state === 'offline') return 'Offline. Changes sync when you’re back';
   if (state === 'failed') return 'Couldn’t sync. It will try again';
