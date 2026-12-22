@@ -3,9 +3,12 @@ import { $, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './
 import { prefs } from './ui/prefs.js';
 import * as store from './lib/store.js';
 import * as posters from './lib/posters.js';
+import * as stories from './lib/stories.js';
 import { renderShelf, renderProgress, shelfActions } from './views/shelf.js';
 import { openSearch, setupSearch, refreshSearch } from './views/search.js';
 import { renderSeasons, seasonsChanged } from './views/seasons.js';
+import { openChat, setupChat, refreshChat } from './views/chat.js';
+import { greeting } from './lib/assistant.js';
 import { renderMore } from './views/more.js';
 import { openImport } from './views/importer.js';
 import { startSync, onSyncChange } from './views/sync.js';
@@ -22,11 +25,6 @@ function applyTheme() {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 document.addEventListener('theme', applyTheme);
 
-const greeting = () => {
-  const hour = new Date().getHours();
-  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
-};
-
 function header() {
   $('#title').textContent = TITLES[tab];
   const watched = store.all().filter(e => e.status === 'watched').length;
@@ -41,7 +39,10 @@ function render() {
   if (tab === 'seasons') seasonsChanged();
 }
 let frame = 0;
-const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); }); };
+const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); refreshChat(); }); };
+// New entries get their seasons and films looked up, once the list has been quiet for a moment.
+let soon = 0;
+const learnSoon = () => { clearTimeout(soon); soon = setTimeout(() => stories.start(), 2500); };
 
 function show(next) {
   tab = next;
@@ -58,6 +59,7 @@ function show(next) {
 
 function go(next) {
   if (next === 'search') return openSearch();
+  if (next === 'mahiru') return openChat();
   if (next === tab) return scrollTo({ top: 0, behavior: 'smooth' });
   if (next === 'shelf') return popLayer(); // Back from any other tab lands on the shelf
   if (tab === 'shelf') pushLayer(() => show('shelf'));
@@ -70,7 +72,8 @@ function takeShared() {
   if (!params.size) return;
   const text = (params.get('text') || params.get('title') || '').trim();
   history.replaceState(null, '', location.pathname);
-  if (text.includes('\n')) openImport(text);
+  if (params.has('ask')) openChat(text);
+  else if (text.includes('\n')) openImport(text);
   else if (params.has('add') || (text && !/^https?:\/\//.test(text))) openSearch(text);
 }
 
@@ -86,6 +89,7 @@ async function start() {
     if (ev.key === '/' && !/input|textarea/i.test(document.activeElement?.tagName)) { ev.preventDefault(); openSearch(); }
   });
   setupSearch();
+  setupChat();
   try {
     await store.init();
   } catch {
@@ -95,9 +99,14 @@ async function start() {
   store.onChange((ids, info) => {
     if (info.from === 'error') toast('Saving failed. Free some space on the phone and try again.');
     renderSoon();
+    learnSoon();
   });
   posters.onProgress(renderProgress);
-  posters.onDone((total, missing) => toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found'));
+  posters.onDone((total, missing) => {
+    toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found');
+    learnSoon();
+  });
+  stories.onProgress(seasonsChanged);
   document.addEventListener('actions', render);
   onSyncChange(renderMore);
   startSync();
@@ -105,6 +114,7 @@ async function start() {
   takeShared();
   navigator.storage?.persist?.().catch(() => {});
   if (!prefs.postersPaused) posters.start();
+  learnSoon();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 start();

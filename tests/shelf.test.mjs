@@ -29,6 +29,8 @@ test('answers "have I watched it?" by word, number, other name or near spelling'
   assert.deepEqual(findOnShelf('kuroko', list).hits, []);
   const later = entry('Frieren Season 2', { status: 'planned' });
   assert.deepEqual(findOnShelf('frieren', [later, ...list]).hits.map(e => e.title), ['Frieren', 'Frieren Season 2']);
+  const whole = entry('Naruto', { parts: [{ id: 2, t: 'Naruto: Shippuden', r: 'NARUTO: Shippuuden' }] });
+  assert.equal(findOnShelf('shippuden', [whole]).hits[0].title, 'Naruto');
 });
 
 test('finds entries written twice, by name or by the same anime', () => {
@@ -45,27 +47,21 @@ test('knows a poster still needs a look', () => {
   assert.ok(!needsCheck(entry('x', { tried: false })));
 });
 
-const media = (id, title, extra = {}) => ({ id, type: 'ANIME', format: 'TV', status: 'FINISHED', duration: 24, title: { english: title, romaji: title }, startDate: { year: 2022 }, ...extra });
+const part = (id, t, extra = {}) => ({ id, t, r: t, f: 'TV', y: 2026, s: 'FINISHED', d: 24, c: '', ...extra });
 
-test('offers only sequels that are new to the shelf', () => {
+test('offers only seasons that are new to the shelf', () => {
   const list = [
-    entry('Frieren', { n: 1, match: match(1, 'Frieren') }),
-    entry('Haikyu (all seasons)', { n: 2, match: match(2, 'Haikyu') }),
-    entry('Monster', { n: 3, status: 'planned', match: match(3, 'Monster') }),
-    entry('Dr. Stone', { n: 4, match: match(4, 'Dr. Stone') }),
-    entry('Dr. Stone Season 2', { n: 5, match: match(40, 'Dr. Stone: Stone Wars') }),
+    entry('Frieren', { n: 1, match: match(1, 'Frieren'), parts: [
+      part(1, 'Frieren', { y: 2023 }), part(10, 'Frieren Season 2', { s: 'RELEASING' }), part(11, 'Frieren Mini', { f: 'ONA', d: 2 }),
+      part(12, 'Frieren Recap', { y: 2024 }), part(13, 'Frieren Special', { f: 'SPECIAL' })] }),
+    entry('Haikyu (all seasons)', { n: 2, match: match(2, 'Haikyu'), parts: [part(2, 'Haikyu', { y: 2014 }), part(20, 'Haikyu 2nd Season'), part(21, 'Haikyu Next', { s: 'NOT_YET_RELEASED' })] }),
+    entry('Monster', { n: 3, status: 'planned', match: match(3, 'Monster'), parts: [part(3, 'Monster'), part(30, 'Monster 2')] }),
+    entry('Dr. Stone', { n: 4, match: match(4, 'Dr. Stone'), also: [40], parts: [part(4, 'Dr. Stone'), part(40, 'Dr. Stone: Stone Wars'), part(41, 'Dr. Stone: New World', { s: 'NOT_YET_RELEASED', y: 2027 })] }),
   ];
-  const relations = {
-    1: [{ type: 'SEQUEL', media: media(10, 'Frieren Season 2', { status: 'RELEASING' }) }, { type: 'SEQUEL', media: media(11, 'Frieren Mini', { format: 'ONA', duration: 2 }) },
-      { type: 'PREQUEL', media: media(12, 'Frieren Zero') }, { type: 'SEQUEL', media: media(13, 'Frieren Special', { format: 'SPECIAL' }) }],
-    2: [{ type: 'SEQUEL', media: media(20, 'Haikyu 2nd Season') }],
-    3: [{ type: 'SEQUEL', media: media(30, 'Monster 2') }],
-    4: [{ type: 'SEQUEL', media: media(40, 'Dr. Stone: Stone Wars') }],
-    40: [{ type: 'SEQUEL', media: media(41, 'Dr. Stone: New World', { status: 'NOT_YET_RELEASED' }) }],
-  };
   assert.ok(watchedAll(list[1]));
-  assert.deepEqual(newSeasons(list, relations).map(x => x.media.id), [10, 41]);
-  assert.deepEqual(newSeasons(list, relations, new Set([10])).map(x => x.media.id), [41]);
+  const ids = hidden => newSeasons(list, hidden, 2026).map(x => x.part.id);
+  assert.deepEqual(ids(), [10, 41, 21]); // airing first, upcoming last; old, mini, special, marked and planned ones are left out
+  assert.deepEqual(ids(new Set([10])), [41, 21]);
 });
 
 test('keeps your numbers on import and carries on from the last one', () => {
@@ -91,4 +87,17 @@ test('totals', () => {
   assert.equal(t.episodes, 12);
   assert.equal(t.average, 7);
   assert.deepEqual(t.genres, [['Action', 1]]);
+});
+
+test('a season or film of something watched is not a new anime when a list is imported', () => {
+  const naruto = { id: 't:naruto', title: 'Naruto', status: 'watched', match: { id: 20 }, parts: [
+    { id: 20, t: 'Naruto', y: 2002, s: 'FINISHED' },
+    { id: 1735, t: 'Naruto: Shippuden', r: 'Naruto: Shippuuden', y: 2007, s: 'FINISHED' },
+    { id: 9, t: 'Naruto Next', s: 'NOT_YET_RELEASED' },
+  ] };
+  const plan = planImport('1) Naruto Shippuden\n2) Naruto Next', [naruto]);
+  assert.equal(plan.already, 1);
+  assert.deepEqual(plan.fresh.map(x => x.title), ['Naruto Next']);
+  // Only planned to watch, so none of it is there yet.
+  assert.equal(planImport('Naruto Shippuden', [{ ...naruto, status: 'planned' }]).already, 0);
 });

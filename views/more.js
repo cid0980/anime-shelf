@@ -8,6 +8,7 @@ import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import { openImport } from './importer.js';
 import { openDetail } from './detail.js';
+import { joinSheet, waiting } from './join.js';
 import { backup, chooseBackup, copyText } from './backup.js';
 import { openSync, syncStatus } from './sync.js';
 
@@ -38,6 +39,7 @@ export function renderMore() {
   const dupes = list.length ? duplicateGroups(list).length : 0;
   const missing = list.filter(e => e.tried && !e.match && !e.noPoster);
   const unsure = list.filter(needsCheck).length;
+  const split = waiting().length;
   view.replaceChildren(
     h('div', { class: 'tiles' },
       tile(String(t.watched), 'watched'),
@@ -53,7 +55,8 @@ export function renderMore() {
     list.length ? line('Back up to a file', 'Keeps a copy outside the app', backup) : '',
     line('Restore a backup', '', chooseBackup),
     list.length ? line('Copy as text', 'Numbered, like your note', copyText) : '',
-    dupes || missing.length || unsure ? h('h3', null, 'Tidy up') : '',
+    dupes || missing.length || unsure || split ? h('h3', null, 'Tidy up') : '',
+    split ? line('Saved in parts', `${split} anime to join`, joinSheet) : '',
     dupes ? line('Possible duplicates', `${dupes} to look at`, duplicatesSheet) : '',
     unsure ? line('Check posters', `${unsure} missing or possibly wrong`, () => { setPref('filter', 'check'); document.querySelector('[data-tab="shelf"]').click(); }) : '',
     missing.length ? line('Look for missing posters again', `${missing.length} without one`, () => {

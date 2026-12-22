@@ -81,12 +81,17 @@ await q.fill('Vinland Saga');
 await page.getByText('Not on your shelf').waitFor();
 await pictured('.verdict.no img');
 await shot('04c-search-no');
+await button('Add Vinland Saga as watched').waitFor();
+assert.equal(await page.locator('#online .result').count(), 1); // both seasons are one anime
+await page.getByText('One anime with its seasons').waitFor();
 await button('Add Vinland Saga as watched').click();
 await page.getByText('Added as #9').waitFor();
 await page.locator('#online .have').first().waitFor();
 await shot('05-search-add');
-await page.locator('#online .result').nth(1).locator('.open').click();
+await q.fill('Dororo');
+await page.locator('#online .result .open').click();
 await page.getByText('Add as', { exact: true }).waitFor();
+await page.getByText('Counted as one anime with: Dororo Season 2').waitFor();
 await shot('06-add-options');
 await page.locator('#panel').getByRole('button', { name: 'Watching', exact: true }).click();
 await page.getByText('Added as watching').waitFor();
@@ -96,7 +101,7 @@ await page.locator('#searchView').waitFor({ state: 'hidden' });
 assert.match(await sub(), /· 9 watched$/);
 
 // Score, note and status; they survive a restart.
-const vinland = () => item('Vinland Saga', 'Season 2').getByRole('button');
+const vinland = () => item('Vinland Saga').getByRole('button');
 await vinland().click();
 await page.locator('.scores').getByRole('button', { name: '9', exact: true }).click();
 await page.getByRole('textbox', { name: 'Note' }).fill('Watched with subtitles.');
@@ -106,7 +111,7 @@ await page.locator('#sheet').waitFor({ state: 'hidden' });
 await page.reload();
 await items.first().waitFor();
 assert.equal(await items.count(), 10);
-assert.match(await item('Vinland Saga', 'Season 2').textContent(), /#9.*9/);
+assert.match(await item('Vinland Saga').textContent(), /#9.*9/);
 await vinland().click();
 assert.equal(await page.getByRole('textbox', { name: 'Note' }).inputValue(), 'Watched with subtitles.');
 
@@ -132,16 +137,51 @@ await button('Show as posters').click();
 await shot('08-posters');
 await button('Show as a list').click();
 
-// New seasons: only real sequels that are not on the shelf.
+// New seasons: only real sequels that aren't marked. Marking one keeps the count.
 await tab('Seasons');
 const season = page.locator('#view-seasons .item');
 await season.filter({ hasText: 'Steins;Gate Next' }).waitFor();
+await season.filter({ hasText: 'Frieren Season 2' }).waitFor();
 assert.equal(await season.count(), 2);
-assert.match(await season.first().textContent(), /Frieren Season 2.*Airing now.*After Frieren/);
-assert.equal(await button('Add Steins;Gate Next as watched').count(), 0);
+assert.match(await season.first().textContent(), /Frieren Season 2.*Airing now.*New in Frieren/);
+assert.equal(await button('Mark Steins;Gate Next as watched').count(), 0);
 await shot('09-seasons');
-await button('Plan to watch Frieren Season 2').click();
+await button('Mark Frieren Season 2 as watched').click();
+await page.getByText('Counted under Frieren').waitFor();
 await page.waitForFunction(() => document.querySelectorAll('#view-seasons .item').length === 1);
+
+// Ask her.
+await tab('Mahiru');
+const chat = page.locator('#chatView');
+const say = async text => { await page.locator('#chatInput').fill(text); await page.locator('#chatForm button').click(); };
+const answer = async text => {
+  await chat.locator('.msg.her:not(.typing) .bubble').filter({ hasText: text }).last().waitFor();
+  return chat.locator('.msg.her').last();
+};
+await answer('Ask me if you’ve watched something');
+await say('did i watch this anime "cowboy bebop"');
+const yes = await answer('Yes!');
+assert.match(await yes.locator('.cover').textContent(), /Cowboy Bebop.*#1/);
+await shot('14-chat-yes');
+await say('did I watch mushisi?');
+await answer('did you mean this one?');
+assert.match(await chat.locator('.msg.her').last().locator('.cover').textContent(), /Mushishi/);
+await shot('14b-chat-unsure');
+await chat.getByRole('button', { name: 'Yes, that one' }).click();
+await answer('Yes!');
+await say('Frieren Season 2');
+await answer('is part of “Frieren”');
+await say('did I watch Pluto?');
+await answer('You haven’t watched it yet');
+await shot('14c-chat-no');
+await chat.getByRole('button', { name: 'Plan to watch' }).click();
+await answer('plan-to-watch list for you');
+await say('how many have I watched?');
+await answer('You’ve watched 9 anime so far.');
+await say('thank you');
+await answer('You’re very welcome');
+await page.goBack();
+await chat.waitFor({ state: 'hidden' });
 
 // Back returns to the shelf.
 await page.goBack();
@@ -165,7 +205,7 @@ assert.equal(backup.entries.length, 10);
 
 // Importing the same note again adds only what is new.
 await page.getByRole('button', { name: /Add your list/ }).click();
-await page.locator('textarea.paste').fill(list + '\n9) Vinland Saga\n10) Pluto');
+await page.locator('textarea.paste').fill(list + '\n9) Vinland Saga\n10) Trigun');
 await page.getByText('1 to add').waitFor();
 await button('Close').click();
 await page.locator('#sheet').waitFor({ state: 'hidden' });
@@ -183,6 +223,31 @@ await shot('13-light-search');
 // Shared text opens the import.
 await page.goto(URL_ + '?text=' + encodeURIComponent('11) Trigun\n12) Planetes'));
 await button('Add 2 to shelf').waitFor();
+assert.deepEqual(errors, []);
+
+// A note that lists two seasons as two anime: one tap makes them one.
+const other = await browser.newContext({ ...phone, colorScheme: 'light' });
+await standIn(other);
+const two = await other.newPage();
+two.setDefaultTimeout(15000);
+two.on('pageerror', e => errors.push(e.message));
+await two.goto(URL_);
+await two.getByRole('button', { name: 'Paste your list' }).click();
+await two.locator('textarea.paste').fill('1) Mushishi\n2) Mushishi Season 2\n3) Monster');
+await two.getByRole('button', { name: 'Add 3 to shelf' }).click();
+await two.getByRole('button', { name: /saved in parts/ }).click();
+await two.screenshot({ path: join(shots, '15-join.png'), animations: 'disabled' });
+await two.getByRole('button', { name: 'Join them' }).click();
+await two.getByText('Joined. 1 fewer on your count.').waitFor();
+await two.locator('#sheet').waitFor({ state: 'hidden' });
+await two.waitForFunction(() => document.querySelector('#sub').textContent.endsWith('· 2 watched'));
+const joined = two.locator('#view-shelf .item').filter({ hasText: 'Mushishi' });
+assert.equal(await joined.count(), 1);
+assert.match(await joined.textContent(), /#1/);
+await joined.getByRole('button').click();
+await two.locator('#panel .parts li').filter({ hasText: 'Mushishi Season 2' }).waitFor({ state: 'attached' });
+await two.getByText('Seasons and films inside (1)').click();
+await two.screenshot({ path: join(shots, '16-inside.png'), animations: 'disabled' });
 assert.deepEqual(errors, []);
 
 // Installable, and opens without a network once seen.

@@ -7,8 +7,8 @@ export function shelf() {
     raw: id => entries.get(id) || null,
     everything: () => [...entries.values()],
     all: () => [...entries.values()].filter(e => !e.deleted),
-    write(list, { stamp = true } = {}) {
-      for (const item of list) entries.set(item.id, stamp ? stamped(item, entries.get(item.id)) : item);
+    write(list, { stamp = true, derived = false } = {}) {
+      for (const item of list) entries.set(item.id, stamp ? stamped(item, entries.get(item.id), derived ? 0 : Date.now()) : item);
     },
   };
 }

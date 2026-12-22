@@ -1,7 +1,8 @@
 // One box for both questions: "have I watched it?" (instantly, from the shelf) and "add it" (from AniList).
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, openSheet, closeSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
-import { plain, slim } from '../lib/parse.js';
+import { group, ownerOf, part, SERIES } from '../lib/franchise.js';
+import { plain, slim, normalize } from '../lib/parse.js';
 import { findOnShelf, baseTitle, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
@@ -12,8 +13,11 @@ const cache = new Map();
 const input = () => $('#q');
 const query = () => input().value.replace(/\s+/g, ' ').trim();
 
-export function addEntry(title, status, match = null) {
+export function addEntry(title, status, match = null, parts = null) {
+  const owner = match && ownerOf(match.id, store.all());
+  if (owner) return addPart(owner, match.id, status);
   const e = store.make({ title, n: status === 'watched' ? store.nextNumber() : null, status, match, tried: !!match });
+  if (parts?.length > 1) e.parts = parts;
   store.put(e);
   tick();
   toast(status === 'watched' ? `Added as #${e.n}` : status === 'planned' ? 'Added to plan to watch' : `Added as ${STATUS[status].toLowerCase()}`, () => store.remove(e.id));
@@ -21,19 +25,37 @@ export function addEntry(title, status, match = null) {
   return e;
 }
 
-/** Entry on the shelf that a search result stands for, if any. */
-export function onShelf(media) {
-  const m = slim(media);
-  const names = [m.en, m.ro].filter(Boolean).map(baseTitle).filter(Boolean);
-  // Entries still without a sure poster are compared by name, so a half-finished import doesn't invite duplicates.
-  return store.findMedia(m.id) || store.all().find(e => !e.match?.sure && names.includes(baseTitle(e.title))) || null;
+/** Another season or film of something already on the shelf: it joins that entry, with no new number. */
+export function addPart(owner, id, status = 'watched') {
+  const before = store.get(owner.id);
+  const next = { ...before };
+  if (status === 'watched') {
+    if (id !== before.match?.id) next.also = [...new Set([...(before.also || []), id])];
+    if (before.status !== 'watched') Object.assign(next, { status: 'watched', n: before.n || store.nextNumber() });
+  } else if (status === 'watching' && before.status !== 'watched') next.status = 'watching';
+  const changed = next.status !== before.status || next.also?.length !== before.also?.length;
+  if (changed) store.put(next);
+  tick();
+  toast(changed ? `Counted under ${before.title}` : `${before.title} is already on your list`, changed ? () => store.put(before) : undefined);
+  return changed ? next : before;
 }
 
-/** A closer look at a search result, with every way of adding it. */
-export function openPreview(media) {
-  const have = onShelf(media);
+/** Entry on the shelf that a search result belongs to, if any. */
+export function onShelf(media) {
+  const m = slim(media);
+  const list = store.all();
+  const names = [m.en, m.ro].filter(Boolean).map(baseTitle).filter(Boolean);
+  // Entries still without a sure poster are compared by name, so a half-finished import doesn't invite duplicates.
+  return ownerOf(m.id, list) || list.find(e => !e.match?.sure && names.includes(baseTitle(e.title))) || null;
+}
+const shelfEntryFor = members => members.map(onShelf).find(Boolean) || null;
+
+/** A closer look at a search result, with every way of adding it. `members` are the parts of its story. */
+export function openPreview(media, members = [media]) {
+  const have = shelfEntryFor(members);
   if (have) return openDetail(have.id);
   const m = slim(media), name = m.en || m.ro;
+  const others = members.filter(x => x.id !== media.id).map(x => part(x));
   openSheet('Add', [
     h('div', { class: 'hero' }, poster({ title: name, match: m }, true), h('div', { class: 'text' },
       h('p', { class: 'name' }, name),
@@ -42,38 +64,57 @@ export function openPreview(media) {
       m.genres.length ? h('p', { class: 'meta' }, m.genres.join(', ')) : null)),
     h('p', { class: 'label' }, 'Add as'),
     h('div', { class: 'seg' }, ['watched', 'watching', 'planned', 'dropped'].map(s =>
-      h('button', { type: 'button', onclick: () => { addEntry(name, s, { ...m, sure: true }); closeSheet(); } }, s === 'planned' ? 'Planned' : STATUS[s]))),
+      h('button', { type: 'button', onclick: () => { addEntry(name, s, { ...m, sure: true }, members.map(part)); closeSheet(); } }, s === 'planned' ? 'Planned' : STATUS[s]))),
+    others.length ? h('p', { class: 'note' }, 'Counted as one anime with: ', others.slice(0, 6).map(p => p.t).join(', '), others.length > 6 ? ' and more.' : '.') : null,
     h('div', { class: 'links' }, h('a', { class: 'text-btn', href: 'https://anilist.co/anime/' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Open on AniList')),
   ]);
 }
 
 const statusLine = e => details(e.match, [e.n && '#' + e.n, STATUS[e.status]]);
 
-function shelfRow(e) {
+/** The part a search word found, when the entry's own name doesn't have it. */
+function partFound(e, q) {
+  const words = normalize(q).split(' ').filter(Boolean);
+  const has = names => { const text = normalize(names.filter(Boolean).join(' ')); return words.length > 0 && words.every(w => text.includes(w)); };
+  return has([e.title, e.match?.en, e.match?.ro]) ? null : e.parts?.find(p => has([p.t, p.r])) || null;
+}
+
+export function shelfRow(e, q = '') {
+  const found = q ? partFound(e, q) : null;
   return h('button', { class: 'row', onclick: () => openDetail(e.id) },
-    poster(e), h('span', { class: 'text' }, h('span', { class: 'title' }, e.title), h('span', { class: 'meta' }, statusLine(e))),
+    poster(e), h('span', { class: 'text' }, h('span', { class: 'title' }, e.title), h('span', { class: 'meta' }, statusLine(e)),
+      found ? h('span', { class: 'meta one' }, `Includes ${found.t}`) : null),
     h('span', { class: 'side chevron' }, icon('chevron')));
 }
 
-export function mediaRow(media, extraLine, onOpen = () => openPreview(media)) {
+export function mediaRow(media, extraLine, onOpen, members = [media]) {
   const m = slim(media), name = m.en || m.ro;
   const side = h('span', { class: 'side actions' });
+  const add = status => { addEntry(name, status, { ...m, sure: true }, members.map(part)); fill(); };
   const fill = () => {
-    const have = onShelf(media);
+    const have = shelfEntryFor(members);
     side.replaceChildren(...(have
       ? [h('button', { class: 'have', 'aria-label': `On your shelf: ${have.title}`, onclick: () => openDetail(have.id) }, icon('check'), have.n ? '#' + have.n : have.status === 'planned' ? 'Planned' : STATUS[have.status])]
-      : [iconButton('bookmark', `Plan to watch ${name}`, () => { addEntry(name, 'planned', { ...m, sure: true }); fill(); }),
-        iconButton('plus', `Add ${name} as watched`, () => { addEntry(name, 'watched', { ...m, sure: true }); fill(); }, 'add')]));
+      : [iconButton('bookmark', `Plan to watch ${name}`, () => add('planned')),
+        iconButton('plus', `Add ${name} as watched`, () => add('watched'), 'add')]));
   };
   fill();
   return h('div', { class: 'row result', 'data-media': m.id },
-    h('button', { class: 'open', onclick: onOpen },
+    h('button', { class: 'open', onclick: onOpen || (() => openPreview(media, members)) },
       poster({ title: name, match: m }),
       h('span', { class: 'text' },
         h('span', { class: 'title' }, name),
         h('span', { class: 'meta' }, details(m)),
         extraLine || (m.ro && m.ro !== name ? h('span', { class: 'meta one' }, m.ro) : null))),
     side);
+}
+
+/** One row for a whole story: its seasons and films are one anime. */
+export function storyRow({ main, members }) {
+  const count = test => members.filter(test).length;
+  const series = count(x => SERIES.has(x.format)), films = count(x => x.format === 'MOVIE');
+  const inside = [series > 1 && 'seasons', films && (series ? 'films' : films > 1 && 'films')].filter(Boolean);
+  return mediaRow(main, inside.length ? h('span', { class: 'meta one' }, `One anime with its ${inside.join(' and ')}`) : null, null, members);
 }
 
 // She answers with her face: yes, not yet, or not quite. One picture of each, reused while typing.
@@ -87,7 +128,7 @@ function renderLocal() {
   if (!q) {
     const recent = [...store.all()].sort((a, b) => b.added - a.added || (b.n || 0) - (a.n || 0)).slice(0, 6);
     box.replaceChildren(h('p', { class: 'note' }, 'Type a name to see if you’ve watched it, or to add it.'),
-      recent.length ? h('h3', null, 'Added last') : '', ...recent.map(shelfRow));
+      recent.length ? h('h3', null, 'Added last') : '', ...recent.map(e => shelfRow(e)));
     return;
   }
   const { hits, close } = findOnShelf(q, store.all());
@@ -99,7 +140,7 @@ function renderLocal() {
       watched ? verdict('yes', 'Yes!', 'You’ve watched this', [watched.n && '#' + watched.n, watched.score && `you gave it ${watched.score}`].filter(Boolean).join(' · '))
         : close ? verdict('maybe', 'Hmm…', 'No exact match. Closest on your shelf:')
           : verdict('maybe', 'Not quite', 'On your shelf, not marked watched', STATUS[hits[0].status]),
-      ...hits.slice(0, 8).map(shelfRow),
+      ...hits.slice(0, 8).map(e => shelfRow(e, q)),
       hits.length > 8 ? h('p', { class: 'note' }, `and ${hits.length - 8} more`) : '');
   }
 }
@@ -110,8 +151,8 @@ function renderOnline() {
   const manual = h('button', { class: 'text-btn manual', onclick: ev => { addEntry(q, 'watched'); ev.currentTarget.remove(); renderLocal(); } }, `Add “${q}” as typed`);
   if (!online || online.q !== q) return box.replaceChildren(h('h3', null, 'Online'), h('p', { class: 'note' }, 'Searching…'));
   box.replaceChildren(h('h3', null, 'Online'),
-    online.error ? h('p', { class: 'note' }, online.error) : online.media.length ? '' : h('p', { class: 'note' }, 'No anime found by that name.'),
-    ...(online.media || []).map(m => mediaRow(m)),
+    online.error ? h('p', { class: 'note' }, online.error) : online.stories.length ? '' : h('p', { class: 'note' }, 'No anime found by that name.'),
+    ...(online.stories || []).map(storyRow),
     store.findTitle(q) ? '' : manual);
 }
 
@@ -122,16 +163,16 @@ async function fetchOnline() {
   controller = new AbortController();
   const { signal } = controller;
   try {
-    let media = cache.get(q.toLowerCase());
-    if (!media) {
-      media = await search(plain(q), { signal });
-      if (!media.length && q.includes(' ')) media = await search(plain(q.slice(0, q.lastIndexOf(' '))), { signal });
-      cache.set(q.toLowerCase(), media);
+    let stories = cache.get(q.toLowerCase());
+    if (!stories) {
+      let media = await search(plain(q), { signal, related: true });
+      if (!media.length && q.includes(' ')) media = await search(plain(q.slice(0, q.lastIndexOf(' '))), { signal, related: true });
+      cache.set(q.toLowerCase(), stories = group(media));
     }
-    online = { q, media };
+    online = { q, stories };
   } catch (err) {
     if (err.name === 'AbortError') return;
-    online = { q, media: [], error: navigator.onLine ? 'AniList didn’t answer. Try again in a minute.' : 'You’re offline: your shelf still searches, new posters can’t load.' };
+    online = { q, stories: [], error: navigator.onLine ? 'AniList didn’t answer. Try again in a minute.' : 'You’re offline: your shelf still searches, new posters can’t load.' };
   }
   if (!signal.aborted && open) renderOnline();
 }
@@ -170,8 +211,8 @@ export function refreshSearch() {
   const top = $('.search-body').scrollTop;
   renderLocal();
   for (const row of $('#online').querySelectorAll('.result')) {
-    const media = online?.media.find(m => String(m.id) === row.dataset.media);
-    if (media) row.replaceWith(mediaRow(media));
+    const story = online?.stories.find(s => String(s.main.id) === row.dataset.media);
+    if (story) row.replaceWith(storyRow(story));
   }
   $('.search-body').scrollTop = top;
 }

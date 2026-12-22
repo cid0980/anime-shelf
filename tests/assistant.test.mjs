@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { understand, lookUp, sameName, greeting } from '../lib/assistant.js';
+
+const says = (text, intent, name) => {
+  const got = understand(text);
+  assert.equal(got.intent, intent, text);
+  if (name !== undefined) assert.equal(got.name, name, text);
+  return got;
+};
+
+test('a question about an anime, however it is put', () => {
+  for (const [text, name] of [
+    ['did i watch this anime "Naruto"', 'Naruto'],
+    ['Did I watch Naruto?', 'Naruto'],
+    ['did I watch the anime Monster', 'Monster'],
+    ['have i seen death note', 'death note'],
+    ['hey Mahiru, did i ever watch Clannad before?', 'Clannad'],
+    ['is one piece on my list', 'one piece'],
+    ['do I have the anime called Monster?', 'Monster'],
+    ['naruto watched?', 'naruto'],
+    ['can you check if i watched steins;gate', 'steins;gate'],
+    ['what about bleach', 'bleach'],
+    ['I watched Your Name?', 'Your Name'],
+    ['Frieren', 'Frieren'],
+    ['did i watch ‘Hyouka’ or not', 'Hyouka'],
+  ]) says(text, 'check', name);
+});
+
+test('titles that look like commands stay titles', () => {
+  for (const title of ['Another', 'Last Exile', 'How Not to Summon a Demon Lord', 'Hey Arnold', 'So I’m a Spider', 'No.6', 'Kino’s Journey'])
+    says(title, 'check', title.replace('’', "'"));
+});
+
+test('no name given', () => {
+  says('did i watch this anime?', 'check', '');
+  says('did i watch it', 'check', '');
+});
+
+test('other things she can do', () => {
+  says('how many anime have I watched?', 'count');
+  says('what did i watch last', 'last');
+  says('What should I watch tonight?', 'pick');
+  says('any new seasons?', 'seasons');
+  says('hi mahiru', 'greet');
+  says('thank you!', 'thanks');
+  says('yes', 'yes');
+  says('nope', 'no');
+  says('add it', 'yes');
+  says('season 2?', 'follow', 'season 2');
+});
+
+test('adding', () => {
+  assert.equal(says('add Frieren to my list', 'add', 'Frieren').status, 'watched');
+  assert.equal(says('i watched your name', 'add', 'your name').status, 'watched');
+  assert.equal(says('mark "Monster" as watched', 'add', 'Monster').status, 'watched');
+  assert.equal(says('add bleach to plan to watch', 'add', 'bleach').status, 'planned');
+  assert.equal(says('plan to watch Bleach', 'add', 'Bleach').status, 'planned');
+  assert.equal(says('save Bleach to watch later', 'add', 'Bleach').status, 'planned');
+});
+
+let added = 0;
+const entry = (title, extra = {}) => ({ id: 'a' + ++added, title, n: added, status: 'watched', match: null, added, ...extra });
+const list = [
+  entry('Cowboy Bebop'),
+  entry('Naruto Shippuden'),
+  entry('One Piece'),
+  entry('One Punch Man'),
+  entry('Steins;Gate'),
+  entry('Frieren', { match: { en: 'Frieren: Beyond Journey’s End', ro: 'Sousou no Frieren' } }),
+  entry('Haikyu (all seasons)'),
+  entry('Monster', { status: 'planned' }),
+];
+const found = name => {
+  const { kind, entries } = lookUp(name, list);
+  return [kind, ...entries.map(e => e.title)];
+};
+
+test('sure only when the shelf really has it', () => {
+  assert.deepEqual(found('cowboy bebop'), ['exact', 'Cowboy Bebop']);
+  assert.deepEqual(found('Sousou no Frieren'), ['exact', 'Frieren']);
+  assert.deepEqual(found('monster'), ['exact', 'Monster']);
+  assert.deepEqual(found('#2'), ['exact', 'Naruto Shippuden']);
+  assert.deepEqual(found('naruto'), ['partial', 'Naruto Shippuden']);
+  assert.equal(found('one')[0], 'many');
+  assert.deepEqual(found('haikyu season 3'), ['covered', 'Haikyu (all seasons)']);
+  assert.equal(found('cowbow bebop')[0], 'close');
+  assert.notEqual(found('ate')[0], 'partial');
+  assert.deepEqual(found('vinland saga'), ['none']);
+});
+
+test('a season or film counts as the anime it belongs to', () => {
+  const naruto = entry('Naruto', { match: { id: 1, en: 'Naruto', ro: 'NARUTO' }, parts: [
+    { id: 1, t: 'Naruto', r: 'NARUTO' }, { id: 2, t: 'Naruto: Shippuden', r: 'NARUTO: Shippuuden' }, { id: 3, t: 'Road to Ninja: Naruto the Movie', r: '' }] });
+  const got = name => { const r = lookUp(name, [list[0], naruto]); return [r.kind, r.entries[0]?.title, r.part?.id ?? null]; };
+  assert.deepEqual(got('shippuden'), ['partial', 'Naruto', 2]);
+  assert.deepEqual(got('Naruto Shippuden'), ['exact', 'Naruto', 2]);
+  assert.deepEqual(got('road to ninja'), ['partial', 'Naruto', 3]);
+  assert.deepEqual(got('naruto'), ['exact', 'Naruto', null]);
+});
+
+test('short forms and numbers', () => {
+  assert.deepEqual(found('opm'), ['close', 'One Punch Man']);
+  assert.equal(lookUp('86', [...list, entry('86: Eighty-Six')]).entries[0].title, '86: Eighty-Six');
+  assert.equal(lookUp('number 3', list).kind, 'none'); // "number" is stripped before the shelf is asked
+  assert.equal(understand('what is number 3?').name, '#3');
+  assert.deepEqual(found('#3'), ['exact', 'One Piece']);
+});
+
+test('the same anime under another of its names', () => {
+  const media = { title: { english: 'Attack on Titan', romaji: 'Shingeki no Kyojin' }, synonyms: ['SnK'] };
+  assert.ok(sameName('shingeki no kyojin', media));
+  assert.ok(sameName('snk', media));
+  assert.ok(!sameName('attack on titan season 3', media));
+});
+
+test('greets by the time of day', () => {
+  assert.equal(greeting(8), 'Good morning');
+  assert.equal(greeting(13), 'Good afternoon');
+  assert.equal(greeting(23), 'Good evening');
+});

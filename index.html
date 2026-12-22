@@ -29,6 +29,7 @@
 <nav class="nav" aria-label="Sections">
   <button type="button" data-tab="shelf" aria-current="true"><span>Shelf</span></button>
   <button type="button" data-tab="search"><span>Search</span></button>
+  <button type="button" data-tab="mahiru"><span>Mahiru</span></button>
   <button type="button" data-tab="seasons"><span>Seasons</span></button>
   <button type="button" data-tab="more"><span>More</span></button>
 </nav>
@@ -38,6 +39,16 @@
     <input id="q" type="search" placeholder="Check or add an anime" autocomplete="off" enterkeyhint="search" aria-label="Check or add an anime">
   </div>
   <div class="search-body"><div id="local" role="status"></div><div id="online"></div></div>
+</section>
+
+<section id="chatView" class="overlay" hidden aria-label="Ask Mahiru">
+  <div class="chat-head"><img src="art/face.webp" alt="" width="44" height="44"><div><h2>Mahiru</h2><p>Ask her about your anime</p></div></div>
+  <div id="chatLog" class="chat-log" aria-live="polite"></div>
+  <div id="chatQuick" class="chat-quick"></div>
+  <form id="chatForm" class="chat-form" autocomplete="off">
+    <input id="chatInput" type="text" placeholder="Did I watch…?" enterkeyhint="send" aria-label="Message Mahiru">
+    <button type="submit" aria-label="Send"></button>
+  </form>
 </section>
 
 <div id="sheet" class="sheet" hidden>

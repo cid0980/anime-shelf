@@ -1,14 +1,30 @@
 // One anime: status, your score, a note, its poster.
-import { h, poster, details, segmented, openSheet, closeSheet, flushSheet, toast, tick } from '../ui/dom.js';
+import { h, icon, poster, details, FORMAT, segmented, openSheet, closeSheet, flushSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
 import { plain, slim, normalize } from '../lib/parse.js';
 import { STATUS, watchedAll } from '../lib/shelf.js';
+import { isSeen } from '../lib/franchise.js';
 import * as store from '../lib/store.js';
-import { mediaRow } from './search.js';
+import { mediaRow, addPart } from './search.js';
 
 function update(id, patch) {
   const e = store.get(id);
   if (e) store.put({ ...e, ...patch });
+}
+
+/** The seasons and films that count as this one anime. */
+function insides(e) {
+  const others = (e.parts || []).filter(p => p.id !== e.match?.id);
+  if (!others.length) return null;
+  const open = p => (e.status === 'watched' || e.status === 'watching') && !isSeen(e, p) && p.s !== 'NOT_YET_RELEASED';
+  const fresh = others.filter(open).length;
+  return h('details', { class: 'parts', open: fresh > 0 && others.length <= 8 },
+    h('summary', null, `Seasons and films inside (${others.length})`, fresh ? h('small', null, ` · ${fresh} not marked`) : null),
+    h('ul', null, others.map(p => h('li', null,
+      h('span', null, p.t, h('small', null, [p.y, FORMAT[p.f]].filter(Boolean).join(' · '))),
+      p.s === 'NOT_YET_RELEASED' ? h('small', null, 'Not out yet')
+        : open(p) ? h('button', { class: 'text-btn', onclick: () => { addPart(e, p.id); openDetail(e.id); } }, 'I watched it')
+          : e.status === 'watched' ? h('span', { class: 'seen', title: 'Watched' }, icon('check')) : null))));
 }
 
 export function openDetail(id) {
@@ -67,6 +83,7 @@ export function openDetail(id) {
     score,
     h('p', { class: 'label' }, 'Note'),
     note,
+    insides(e),
     h('div', { class: 'links' },
       h('button', { class: 'text-btn', onclick: () => openPosterPicker(id) }, m ? 'Change poster' : 'Find poster'),
       m ? h('a', { class: 'text-btn', href: 'https://anilist.co/anime/' + encodeURIComponent(m.id), target: '_blank', rel: 'noopener' }, 'Open on AniList') : null,
@@ -81,7 +98,15 @@ export function openDetail(id) {
 function openPosterPicker(id) {
   const e = store.get(id);
   if (!e) return closeSheet();
-  const pick = match => { update(id, { match, tried: true, noPoster: !match }); openDetail(id); };
+  const pick = match => {
+    const cur = store.get(id);
+    if (cur) {
+      // Another anime: what belonged to the old one no longer applies.
+      const { parts, also, ...rest } = cur;
+      store.put({ ...(match && match.id === cur.match?.id ? cur : rest), match, tried: true, noPoster: !match });
+    }
+    openDetail(id);
+  };
   const input = h('input', { type: 'search', class: 'field', 'aria-label': 'Search AniList', enterkeyhint: 'search' });
   input.value = e.title.replace(/\s*[([][^()[\]]*[)\]]/g, '').trim() || e.title;
   const results = h('div', { class: 'results' });

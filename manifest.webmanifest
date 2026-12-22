@@ -14,6 +14,6 @@
     { "src": "icons/app-512.png", "sizes": "512x512", "type": "image/png" },
     { "src": "icons/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "shortcuts": [{ "name": "Check or add", "url": "./?add=" }],
+  "shortcuts": [{ "name": "Check or add", "url": "./?add=" }, { "name": "Ask Mahiru", "url": "./?ask=" }],
   "share_target": { "action": "./", "method": "GET", "params": { "title": "title", "text": "text" } }
 }

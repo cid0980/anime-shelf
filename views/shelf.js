@@ -8,6 +8,7 @@ import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
 import { openSearch } from './search.js';
 import { openSync } from './sync.js';
+import { joinSheet, waiting } from './join.js';
 
 const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Plan to watch', dropped: 'Dropped', check: 'Check posters' };
 const inTab = (e, tab) => tab === 'all' || (tab === 'check' ? needsCheck(e) : e.status === tab);
@@ -104,7 +105,10 @@ export function renderShelf() {
       openDetail(all[Math.floor(Math.random() * all.length)].id);
     } }, icon('shuffle'), 'Pick one for me') : '';
   const scroll = view.querySelector('.chips')?.scrollLeft || 0;
-  view.replaceChildren(ask(), chips, h('div', { id: 'progress' }), pick, h('ul', { class: 'list ' + prefs.layout }, items));
+  const split = waiting().length;
+  const joinLine = split ? h('button', { class: 'notice join', type: 'button', onclick: joinSheet },
+    h('span', null, `${split === 1 ? '1 anime is' : split + ' anime are'} saved in parts, such as separate seasons.`), h('b', null, 'Join')) : '';
+  view.replaceChildren(ask(), chips, h('div', { id: 'progress' }), joinLine, pick, h('ul', { class: 'list ' + prefs.layout }, items));
   chips.scrollLeft = scroll;
   renderProgress();
 }

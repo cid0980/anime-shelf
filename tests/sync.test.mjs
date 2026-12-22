@@ -78,3 +78,22 @@ test('a slow clock cannot lose a newer edit', () => {
   assert.equal(stamped({ id: 'x' }, before, 1000).updated, 5001);
   assert.equal(stamped({ id: 'x' }, before, 9000).updated, 9000);
 });
+
+test('what the app looks up by itself never beats an edit made on another phone', async () => {
+  const [a, b, c] = two();
+  a.put(entry('naruto'));
+  await a.sync();
+  await b.sync();
+  a.put({ ...a.get('naruto'), score: 9 });
+  await a.sync();
+  // The other phone learns the seasons before it has heard of the score.
+  b.local.write([{ ...b.get('naruto'), parts: [{ id: 1 }] }], { derived: true });
+  await b.sync();
+  assert.equal(b.get('naruto').score, 9);
+  assert.equal(c.docs.get('t:naruto').score, 9);
+  // With nothing else changed, what it learns does travel.
+  b.local.write([{ ...b.get('naruto'), parts: [{ id: 2 }] }], { derived: true });
+  await b.sync();
+  await a.sync();
+  assert.deepEqual(a.get('naruto').parts, [{ id: 2 }]);
+});

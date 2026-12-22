@@ -28,8 +28,10 @@ export const idOf = term => {
   return ids.get(key);
 };
 const cover = id => `https://s4.anilist.co/file/test/${id}.svg`;
+const names = new Map(); // id -> the name as it was first asked for
 export const fake = (term, extra = {}) => {
   const id = idOf(term);
+  if (!names.has(id)) names.set(id, term);
   return { id, type: 'ANIME', status: 'FINISHED', isAdult: false, title: { english: term, romaji: term, native: '' }, synonyms: [], format: 'TV', seasonYear: 2000 + (id % 25), startDate: {},
     episodes: 12 + (id % 3) * 12, duration: 24, genres: [['Action', 'Fantasy'], ['Comedy', 'Romance'], ['Drama']][id % 3], popularity: 50000, coverImage: { medium: cover(id), large: cover(id), color: null }, ...extra };
 };
@@ -42,15 +44,43 @@ const sequels = () => ({
 });
 
 const cors = { 'access-control-allow-origin': '*' };
+const TYPOS = { mushisi: 'Mushishi' };
 export async function standIn(context) {
+  // Every search finds the anime and its second season, and remembers that the two belong together.
+  const found = new Map();
+  const link = (from, type, node) => found.set(from.id, [...(found.get(from.id) || []).filter(x => x.node.id !== node.id), { relationType: type, node }]);
+  const back = { SEQUEL: 'PREQUEL', SIDE_STORY: 'PARENT' };
+  // "X" and "X Season 2" belong together however they were asked for.
+  const seasons = id => {
+    const name = names.get(id) || '', base = name.replace(/ season 2$/i, '');
+    const [type, other] = base === name ? ['SEQUEL', `${name} season 2`] : ['PREQUEL', base];
+    return ids.has(other.toLowerCase()) ? [{ relationType: type, node: fake(names.get(idOf(other)) || other) }] : [];
+  };
+  const relationsOf = id => {
+    const listed = sequels();
+    const up = Object.entries(listed).flatMap(([from, edges]) => edges.filter(e => e.node.id === id)
+      .map(e => ({ relationType: back[e.relationType], node: fake([...ids].find(([, n]) => n === Number(from))[0].replace(/^./, c => c.toUpperCase())) })));
+    return [...(listed[id] || []), ...up, ...(found.get(id) || []), ...seasons(id)];
+  };
   await context.route('https://graphql.anilist.co/**', async route => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*' } });
     const { query, variables } = route.request().postDataJSON();
     const none = v => /nothing/i.test(v);
     const data = {};
-    if (query.includes('id_in')) data.Page = { media: variables.ids.map(id => ({ id, relations: { edges: sequels()[id] || [] } })) };
+    if (query.includes('id_in')) data.Page = { media: variables.ids.map(id => ({ id, relations: { edges: relationsOf(id) } })) };
     else if (query.includes('a0:')) Object.entries(variables).forEach(([k, v]) => { data['a' + k.slice(1)] = { media: none(v) ? [] : [fake(v)] }; });
-    else data.Page = { media: none(variables.s) ? [] : [fake(variables.s), fake(variables.s + ' Season 2')] };
+    else {
+      const name = TYPOS[variables.s.toLowerCase()] || variables.s;
+      let media = none(name) ? [] : [fake(name)];
+      if (media.length && !/season 2$/i.test(name)) {
+        const second = fake(name + ' Season 2', { seasonYear: media[0].seasonYear + 1 });
+        link(media[0], 'SEQUEL', second);
+        link(second, 'PREQUEL', media[0]);
+        media = [media[0], second];
+      }
+      if (query.includes('relations')) media = media.map(m => ({ ...m, relations: { edges: relationsOf(m.id) } }));
+      data.Page = { media };
+    }
     await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data }) });
   });
   await context.route('https://s4.anilist.co/**', route => {

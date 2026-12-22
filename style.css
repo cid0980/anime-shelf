@@ -6,7 +6,7 @@
 [hidden]{display:none!important}
 html{background:var(--bg);color:var(--text);font:16px/1.45 Nunito,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
 body{margin:0;min-height:100dvh;background:linear-gradient(var(--top),var(--bg) 200px) no-repeat;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
-body.locked,body.searching{overflow:hidden}
+body.locked,body.searching,body.chatting{overflow:hidden}
 button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 h1,h2,h3,p{margin:0}
@@ -199,3 +199,62 @@ body.searching .toast,body.locked .toast{bottom:calc(16px + env(safe-area-inset-
 .season>button{flex:none;align-self:flex-end}
 .season img{display:block;width:auto;height:168px}
 #view-seasons>.empty{padding-top:24px}
+
+/* Mahiru's page: her messages on the left with her face, yours on the right in amber */
+#chatView{background:linear-gradient(var(--top),var(--bg) 210px) no-repeat var(--bg)}
+.chat-head{display:flex;align-items:center;gap:10px;width:100%;max-width:720px;margin:0 auto;padding:calc(8px + env(safe-area-inset-top)) 12px 8px 8px}
+.chat-head img{width:44px;height:44px;border-radius:50%;background:var(--surface)}
+.chat-head h2{font-size:19px;font-weight:850;line-height:1.2}
+.chat-head p{color:var(--muted);font-size:12.5px}
+.chat-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 12px}
+.chat-log>*{max-width:696px;margin-left:auto;margin-right:auto}
+.intro{display:flex;justify-content:center}
+.intro img{width:auto;height:min(26dvh,210px)}
+.msg{display:flex;gap:8px;margin-top:12px;scroll-margin-top:8px;animation:in .18s}
+.msg>img{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent-soft)}
+.bubble{min-width:0;max-width:calc(100% - 44px);padding:10px 14px;border-radius:18px;overflow-wrap:anywhere}
+.her .bubble{border:1px solid var(--line);border-top-left-radius:6px;background:var(--surface)}
+.me{justify-content:flex-end}
+.me .bubble{border-top-right-radius:6px;background:var(--accent);color:var(--on-accent);font-weight:600}
+.bubble p+p{margin-top:6px}
+.bubble .lead{display:block;color:var(--accent);font-size:24px;font-weight:900;line-height:1.2}
+.cover{display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%;margin-top:10px;text-align:left}
+.cover .poster{width:172px;height:244px;border-radius:14px}
+.cover .poster b{font-size:34px}
+.cover .text{flex:none}
+.cover.small{flex-direction:row;align-items:center;gap:12px;width:100%}
+.cover.small .poster{width:58px;height:82px;border-radius:9px}
+.cover.small .poster b{font-size:16px}
+.cover.small .text{flex:1}
+.cover:active{opacity:.75}
+.cover.gone{opacity:.45}
+.replies{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.reply{min-height:40px;padding:6px 16px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:14px;font-weight:700}
+.reply:active{filter:brightness(.95)}
+.typing .bubble{display:flex;align-items:center;gap:4px;min-height:40px}
+.typing i{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:dot 1s ease-in-out infinite}
+.typing i:nth-child(2){animation-delay:.15s}
+.typing i:nth-child(3){animation-delay:.3s}
+@keyframes dot{50%{opacity:.25;transform:translateY(-3px)}}
+.chat-quick{display:flex;flex:none;gap:8px;width:100%;max-width:720px;margin:0 auto;padding:6px 12px 8px;overflow-x:auto;scrollbar-width:none}
+.chat-quick::-webkit-scrollbar{display:none}
+.chat-form{display:flex;gap:8px;width:100%;max-width:720px;margin:0 auto;padding:0 12px calc(10px + env(safe-area-inset-bottom))}
+.overlay .chat-form input{height:48px}
+.chat-form button{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:var(--accent);color:var(--on-accent)}
+body.chatting .toast{top:calc(64px + env(safe-area-inset-top));bottom:auto}
+@media (max-height:520px){.intro{display:none}}
+
+/* seasons and films inside one anime, and joining ones saved separately */
+.parts{margin-top:16px}
+.parts summary{min-height:36px;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.parts summary small{color:var(--accent)}
+.parts ul{margin:0;padding:0;list-style:none}
+.parts li{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:5px 0;border-bottom:1px solid var(--line);font-size:14px}
+.parts li>span:first-child{display:flex;flex-direction:column;min-width:0}
+.parts li small{color:var(--muted);font-size:12.5px}
+.parts .text-btn{flex:none}
+.parts .seen{color:var(--ok)}
+.parts .seen svg{width:18px;height:18px}
+.join{width:calc(100% - 32px);max-width:688px;margin:4px 16px 8px;padding:10px 14px;text-align:left}
+.join b{color:var(--accent)}
+@media (min-width:720px){.join{margin-left:auto;margin-right:auto}}

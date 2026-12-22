@@ -37,7 +37,7 @@ export function openImport(prefill = '') {
     setPref('postersPaused', false);
     setPref('filter', 'all');
     closeSheet();
-    toast(`${list.length} on your shelf`, () => store.write(list.map(e => ({ ...e, deleted: true }))));
+    toast(`Added ${list.length} to your shelf`, () => store.write(list.map(e => ({ ...e, deleted: true }))));
     posters.restart();
   });
 

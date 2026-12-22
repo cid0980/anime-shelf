@@ -1,0 +1,432 @@
+// Her own page: ask Mahiru whether you have watched something. She answers from the shelf on this
+// phone, and asks AniList only when the name isn't there, or to be sure what you meant.
+import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '../ui/dom.js';
+import { search, relationsFor } from '../lib/anilist.js';
+import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
+import { plain, slim, pickMatch } from '../lib/parse.js';
+import { greeting, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
+import { newSeasons, STATUS } from '../lib/shelf.js';
+import * as store from '../lib/store.js';
+import { openDetail } from './detail.js';
+import { openImport } from './importer.js';
+import { addEntry, addPart, onShelf, openPreview } from './search.js';
+
+let open = false;
+let queue = Promise.resolve(); // one answer at a time, in the order asked
+let pending = null;           // {yes, no}: what a typed "yes" or "no" would mean
+let lastName = '';            // for "season 2?"
+let picked = '';
+const shown = new Map();      // results on the page, to redraw when the shelf changes
+const found = new Map();      // searches made this visit
+
+const log = () => $('#chatLog');
+const input = () => $('#chatInput');
+const pause = ms => new Promise(done => setTimeout(done, ms));
+const within = (promise, ms = 9000) => Promise.race([promise, new Promise((_, no) => setTimeout(() => no(new Error('slow')), ms))]);
+const anyOf = list => list[Math.floor(Math.random() * list.length)];
+const late = () => new Date().getHours() >= 22 || new Date().getHours() < 5;
+
+// ---- what appears in the conversation
+
+const toEnd = () => { log().scrollTop = log().scrollHeight; };
+function show(node) {
+  log().append(node);
+  // A long answer starts at the top of the screen, so the yes or no is read first.
+  if (node.offsetHeight > log().clientHeight * 0.75) node.scrollIntoView({ block: 'start' });
+  else toEnd();
+  return node;
+}
+
+/** Mahiru says something. `face` is her expression; strings become paragraphs. */
+const say = (face, ...parts) => show(h('div', { class: 'msg her' },
+  h('img', { src: `art/${face}.webp`, alt: '' }),
+  h('div', { class: 'bubble' }, parts.flat().filter(Boolean).map(p => (typeof p === 'string' ? h('p', null, p) : p)))));
+const lead = word => h('strong', { class: 'lead' }, word);
+
+const typing = () => show(h('div', { class: 'msg her typing', 'aria-label': 'Looking' },
+  h('img', { src: 'art/face.webp', alt: '' }), h('div', { class: 'bubble' }, h('i'), h('i'), h('i'))));
+
+function ask(text, run) {
+  for (const old of log().querySelectorAll('.replies')) old.remove();
+  show(h('div', { class: 'msg me' }, h('div', { class: 'bubble' }, text)));
+  queue = queue.then(() => pause(220)).then(run).catch(err => {
+    console.warn(err);
+    say('face-no', 'I’m sorry, something went wrong. Could you ask me once more?');
+  });
+}
+
+const options = (...list) => h('div', { class: 'replies' }, list.map(([text, run]) =>
+  h('button', { type: 'button', class: 'reply', onclick: () => ask(text, () => { pending = null; return run(); }) }, text)));
+
+// ---- covers
+
+const caption = (title, ...lines) => h('span', { class: 'text' }, h('span', { class: 'title' }, title), lines.filter(Boolean).map(l => h('span', { class: 'meta' }, l)));
+const entryBits = e => [poster(e, true), caption(e.title, details(e.match, [e.n && '#' + e.n, STATUS[e.status]]), e.score && `You gave it ${e.score} out of 10`)];
+const stamp = e => [e.title, e.n, e.status, e.score, e.match?.big].join('|');
+
+/** An entry with its cover, large enough to recognise at a glance. */
+function cover(e, small = false, onclick = () => openDetail(e.id)) {
+  if (!e.match && !e.tried) settle(e.id);
+  return h('button', { type: 'button', class: 'cover' + (small ? ' small' : ''), 'data-entry': e.id, 'data-stamp': stamp(e), onclick }, entryBits(e));
+}
+
+const mediaBits = media => {
+  const m = slim(media), name = m.en || m.ro, have = onShelf(media);
+  return [poster({ title: name, match: m }, true), caption(name, details(m), have ? `On your list${have.n ? ` · #${have.n}` : ''}` : 'Not on your list')];
+};
+/** The same for an anime found online. */
+function mediaCard(media, small = false) {
+  shown.set(String(media.id), media);
+  return h('button', { type: 'button', class: 'cover' + (small ? ' small' : ''), 'data-media': media.id, onclick: () => openPreview(media) }, mediaBits(media));
+}
+
+/** A season or film that is new in something already watched. */
+const partCard = ({ from, part: p }) => h('button', { type: 'button', class: 'cover small', onclick: () => openDetail(from.id) },
+  poster({ title: p.t, match: { cover: p.c, big: p.c } }),
+  caption(p.t, p.s === 'NOT_YET_RELEASED' ? 'Not out yet' : p.s === 'RELEASING' ? 'Airing now' : p.y && `Out since ${p.y}`, `New in ${from.title}`));
+
+/** A title whose poster hasn't been looked for yet is looked up now, so that it can be shown. */
+const looking = new Set();
+async function settle(id) {
+  if (looking.has(id) || !navigator.onLine) return;
+  looking.add(id);
+  try {
+    const e = store.get(id);
+    const best = e && pickMatch(e.title, await findOnline(e.title));
+    const now = store.get(id);
+    if (best?.sure && now && !now.match) store.write([{ ...now, tried: true, match: { ...slim(best.media), sure: true } }], { derived: true });
+  } catch { /* the background job will find it later */ }
+}
+
+export function refreshChat() {
+  for (const node of log().querySelectorAll('.cover[data-entry]')) {
+    const e = store.get(node.dataset.entry);
+    node.classList.toggle('gone', !e);
+    if (e && node.dataset.stamp !== stamp(e)) {
+      node.dataset.stamp = stamp(e);
+      node.replaceChildren(...entryBits(e));
+    }
+  }
+  for (const node of log().querySelectorAll('.cover[data-media]')) {
+    const media = shown.get(node.dataset.media);
+    if (media) node.replaceChildren(...mediaBits(media));
+  }
+}
+
+// ---- looking things up online
+
+async function findOnline(name) {
+  const term = plain(name), key = term.toLowerCase();
+  if (!found.has(key)) {
+    let media = await within(search(term, { limit: 8 }));
+    if (!media.length && term.includes(' ')) media = await within(search(term.slice(0, term.lastIndexOf(' ')), { limit: 8 }));
+    found.set(key, media);
+  }
+  return found.get(key);
+}
+
+/** Every season and film of the story this anime belongs to. Someone is waiting, so it asks briskly. */
+async function storyOf(media) {
+  try { return (await within(families([media], ids => relationsFor(ids, { gap: 350 })), 15000)).get(media.id); } catch { return [media]; }
+}
+/** The entry it counts under, even when the list has another part of the story. */
+const storyOwner = async media => onShelf(media) || (await storyOf(media)).map(onShelf).find(Boolean) || null;
+
+/** An anime called exactly this that isn't on the list: "Naruto" when the list only has "Boruto". */
+async function namesake(name) {
+  const wait = typing();
+  try {
+    const match = (await findOnline(name)).find(m => sameName(name, m));
+    return match && !(await storyOwner(match)) ? match : null;
+  } catch {
+    return null;
+  } finally {
+    wait.remove();
+  }
+}
+
+// ---- answers
+
+const WATCHED = ['You’ve watched this one. I hope it was a lovely one.', 'You have. It’s safe on your list.', 'You’ve already watched it. Did you like it, I wonder?'];
+
+/** What the shelf says about the first of these; any others are listed after it. */
+function answer(entries, line, named) {
+  const [main, ...others] = entries.map(e => store.get(e.id)).filter(Boolean);
+  if (!main) return say('face', 'That one isn’t on your list any more.');
+  const more = others.length ? ['I also found these on your list:', ...others.slice(0, 4).map(e => cover(e, true))] : [];
+  if (named && main.status !== 'planned') return aboutPart(main, named, more);
+  if (main.status === 'planned') return say('face-maybe', lead('Not yet'), 'It’s waiting on your plan-to-watch list, so there’s something to look forward to.', cover(main), options(['I watched it now', () => finished(main.id)]), more);
+  if (main.status === 'watching') return say('face-maybe', lead('Not finished'), 'You’re watching it now. Please don’t stay up too late, okay?', cover(main), more);
+  if (main.status === 'dropped') return say('face-maybe', lead('Not quite'), 'You started it, but you set it aside. That’s all right.', cover(main), more);
+  return say('face-yes', lead('Yes!'), line || anyOf(WATCHED), cover(main), more);
+}
+
+/** The question named one season or film of an anime on the list. */
+function aboutPart(e, p, more = []) {
+  if (p.s === 'NOT_YET_RELEASED') return say('face-maybe', lead('Not yet'), `“${p.t}” isn’t out yet. I’ll watch for it along with “${e.title}”.`, cover(e), more);
+  if (e.status === 'watched' && isSeen(e, p)) return say('face-yes', lead('Yes!'), `“${p.t}” is part of “${e.title}”, and that’s on your list.`, cover(e), more);
+  pending = {
+    yes: () => { addPart(e, p.id); say('face-yes', 'Then I’ve marked it. Your count stays the same, it’s one anime.', cover(store.get(e.id))); },
+    no: () => say('face', 'All right. It will wait for you in Seasons.'),
+  };
+  return say('face-maybe', lead('Hmm…'), `“${e.title}” is on your list, but I haven’t marked “${p.t}” yet. Have you watched it?`, cover(e),
+    options(['Yes, I have', pending.yes], ['Not yet', pending.no]), more);
+}
+
+function finished(id) {
+  const e = store.get(id);
+  if (!e) return;
+  const done = { ...e, status: 'watched', n: e.n || store.nextNumber() };
+  store.put(done);
+  say('face-yes', `I’ve written it down as #${done.n}. I hope it was a good one.`, cover(done));
+}
+
+async function check(name) {
+  lastName = name;
+  const { kind, entries, part: named } = lookUp(name, store.all());
+  if (kind === 'exact') return answer(entries, null, named);
+  if (kind === 'covered') return say('face-yes', lead('Yes!'), 'Your list says you’ve watched all of its seasons.', cover(entries[0]));
+  if (kind === 'many') {
+    return say('face-maybe', 'I found a few with that name. Which one did you mean?',
+      entries.slice(0, 5).map(e => cover(e, true, () => ask(e.title, () => answer([e])))));
+  }
+  if (kind === 'partial') {
+    const other = await namesake(name);
+    if (!other) return answer(entries, named ? null : `You’ve watched “${entries[0].title}”.`, named);
+    pending = { yes: () => confirmed(other), no: () => answer(entries) };
+    return say('face-maybe', lead('Hmm…'), 'I’m not sure which one you meant. This is on your list:', cover(entries[0], true),
+      'But this one by that name isn’t:', mediaCard(other, true), options(['The new one', pending.yes], ['The one on my list', pending.no]));
+  }
+  if (kind === 'close') {
+    const near = entries.slice(0, 3);
+    const other = await namesake(name);
+    if (other) {
+      offer(other, 'You haven’t watched it yet. Shall I add it for you?');
+      return say('face-maybe', 'Or did you mean one of these, on your list?', near.map(e => cover(e, true, () => ask(e.title, () => answer([e])))));
+    }
+    pending = { yes: () => answer(near), no: () => lookOnline(name) };
+    return say('face-maybe', lead('No'), 'I couldn’t find that exact name. I’m not sure, but did you mean this one?', near.map(e => cover(e, near.length > 1)),
+      options(['Yes, that one', pending.yes], ['No, look it up', pending.no]));
+  }
+  return lookOnline(name);
+}
+
+/** "No", with the cover and the two ways of adding it. */
+function offer(media, line) {
+  pending = { yes: () => add(media, 'watched'), no: () => say('face', 'All right, I won’t add it.') };
+  return say('face-no', lead('No'), line, mediaCard(media),
+    options(['I watched it', () => add(media, 'watched')], ['Plan to watch', () => add(media, 'planned')]));
+}
+
+async function lookOnline(name) {
+  const wait = typing();
+  let media, top, owner = null;
+  try {
+    media = await findOnline(name);
+    top = pickMatch(name, media)?.media || media[0];
+    if (top) owner = await storyOwner(top);
+  } catch {
+    wait.remove();
+    return say('face-no', lead('No'), 'It isn’t on your list.', navigator.onLine
+      ? 'I couldn’t look it up online just now, I’m sorry. Please ask me again in a minute.'
+      : 'You’re offline just now, so I can only look through your list.');
+  }
+  wait.remove();
+  if (!top) return say('face-no', lead('No'), 'I couldn’t find it, not on your list and not online. Could you check the spelling for me?');
+  const rest = media.filter(m => m !== top);
+  if (owner) {
+    // Another name for something on the list, one of its parts, or only something that sounds like it.
+    if (sameName(name, top)) {
+      return owner.match?.id === top.id ? answer([owner], `You’ve watched it. On your list it’s “${owner.title}”.`)
+        : answer([owner], null, part(top));
+    }
+    pending = { yes: () => answer([owner]), no: () => others(rest) };
+    return say('face-maybe', lead('Hmm…'), 'I’m not sure, did you mean this one? It’s on your list.', cover(owner),
+      options(['Yes, that one', pending.yes], ['No, something else', pending.no]));
+  }
+  if (sameName(name, top)) return offer(top, 'You haven’t watched it yet. Shall I add it for you?');
+  pending = { yes: () => confirmed(top), no: () => others(rest) };
+  return say('face-no', lead('No'), 'It isn’t on your list. I’m not sure, did you mean this one?', mediaCard(top),
+    options(['Yes, that one', pending.yes], ['No, something else', pending.no]));
+}
+
+function confirmed(media) {
+  const have = onShelf(media);
+  if (have) return answer([have]);
+  pending = { yes: () => add(media, 'watched'), no: () => say('face', 'All right, I won’t add it.') };
+  return say('face-no', 'Then no, you haven’t watched it yet. Shall I add it for you?',
+    options(['I watched it', () => add(media, 'watched')], ['Plan to watch', () => add(media, 'planned')]));
+}
+
+function others(media) {
+  if (!media.length) return say('face-no', 'I’m sorry. Could you type the name a little differently for me?');
+  return say('face-maybe', 'Is it one of these, perhaps?', media.slice(0, 3).map(m => mediaCard(m, true)));
+}
+
+/** Adds the whole story as one anime, under the name of its first series. */
+async function add(media, status) {
+  const wait = typing();
+  const members = await storyOf(media);
+  wait.remove();
+  const owner = members.map(onShelf).find(Boolean);
+  if (owner) {
+    const e = addPart(owner, media.id, status);
+    return say('face-yes', `It’s part of “${e.title}”, which is already on your list, so your count stays the same.`, cover(e));
+  }
+  const main = mainMedia(members), m = slim(main);
+  let e = addEntry(m.en || m.ro, status, { ...m, sure: true }, members.map(part));
+  if (main.id !== media.id && status === 'watched') store.write([e = { ...store.get(e.id), also: [media.id] }]);
+  return say('face-yes', status === 'watched'
+    ? `Done. I’ve written it down as #${e.n}. Tell me how you liked it someday.`
+    : 'I’ve kept it on your plan-to-watch list for you.', cover(e));
+}
+
+async function addByName(name, status) {
+  lastName = name;
+  const known = lookUp(name, store.all());
+  if (known.kind === 'exact' || known.kind === 'covered') {
+    const e = store.get(known.entries[0].id);
+    if (status === 'watched' && known.part && e.status === 'watched' && !isSeen(e, known.part)) {
+      addPart(e, known.part.id);
+      return say('face-yes', `Marked. “${known.part.t}” is part of “${e.title}”, so your count stays the same.`, cover(store.get(e.id)));
+    }
+    if (status === 'watched' && e.status !== 'watched') return finished(e.id);
+    return answer(known.entries, 'It’s already on your list.', known.part);
+  }
+  const wait = typing();
+  let media = [];
+  try { media = await findOnline(name); } catch { /* offline: offer to write the name down */ }
+  wait.remove();
+  const top = pickMatch(name, media)?.media || media[0];
+  if (!top) {
+    const asTyped = () => say('face-yes', 'Done, I wrote it down just as you typed it.', cover(addEntry(name, status)));
+    pending = { yes: asTyped, no: () => say('face', 'All right.') };
+    return say('face-maybe', 'I couldn’t find it online. Shall I write the name down as you typed it?', options(['Yes, add it', asTyped]));
+  }
+  if (sameName(name, top)) return add(top, status);
+  pending = { yes: () => add(top, status), no: () => others(media.filter(m => m !== top)) };
+  return say('face-maybe', status === 'planned' ? 'Shall I put this one on your plan-to-watch list?' : 'Is this the one? I’ll add it as watched.',
+    mediaCard(top), options(['Yes, add it', pending.yes], ['No, not that one', pending.no]));
+}
+
+function count() {
+  const list = store.all();
+  const watched = list.filter(e => e.status === 'watched').length;
+  const planned = list.filter(e => e.status === 'planned').length;
+  return say('face', `You’ve watched ${watched} anime so far.`,
+    planned ? `${planned} more ${planned === 1 ? 'is' : 'are'} waiting on your plan-to-watch list.` : null,
+    watched >= 100 ? 'That’s a lot of stories. Please remember to sleep, okay?' : null);
+}
+
+function latest() {
+  const [e] = store.all().filter(x => x.status === 'watched').sort((a, b) => (b.n ?? 0) - (a.n ?? 0) || b.added - a.added);
+  if (!e) return say('face', 'You haven’t marked anything as watched yet.');
+  return say('face-yes', 'This is the latest one on your list.', cover(e));
+}
+
+async function newOnes() {
+  return newSeasons(store.all(), new Set((await store.getMeta('hiddenSeasons')) || []));
+}
+
+async function pick() {
+  const planned = store.all().filter(e => e.status === 'planned');
+  if (planned.length) {
+    const e = anyOf(planned.length > 1 ? planned.filter(x => x.id !== picked) : planned);
+    picked = e.id;
+    return say('face', 'How about this one? You kept it on your plan-to-watch list.', cover(e), planned.length > 1 ? options(['Another one', pick]) : null);
+  }
+  const list = await newOnes();
+  if (list.length) return say('face', 'Your plan-to-watch list is empty, but there’s something new in a story you know.', partCard(anyOf(list)));
+  return say('face', 'Your plan-to-watch list is empty. Say “plan to watch” and a name, and I’ll keep it for you.');
+}
+
+async function seasons() {
+  const list = await newOnes();
+  if (!list.length) return say('face', 'Nothing new just now. I’ll keep an eye out for you.');
+  return say('face-yes', list.length === 1 ? 'There’s one new thing in what you’ve watched.' : `There are ${list.length} new things in what you’ve watched.`,
+    list.slice(0, 3).map(partCard), list.length > 3 ? 'The rest are on the Seasons page.' : null);
+}
+
+const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons]];
+const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, or “add Frieren to my list”.', options(...EXAMPLES));
+
+const SMALL_TALK = {
+  greet: () => `${greeting()}. ${late() ? 'It’s late, you know. ' : ''}What shall I look up for you?`,
+  thanks: () => 'You’re very welcome. I’m always happy to help.',
+  bye: () => (late() ? 'Good night. Sleep well, please.' : 'See you soon. Take care of yourself, okay?'),
+  howareyou: () => 'I’m well, thank you for asking. And you? Have you eaten properly today?',
+  compliment: () => 'Th-thank you… you’ll make me shy. Shall we get back to your list?',
+};
+
+async function handle(text) {
+  const { intent, name, status, parts } = understand(text);
+  const waiting = pending;
+  pending = null;
+  if (intent === 'yes') return waiting ? waiting.yes() : say('face', 'Hm? Yes to what, I wonder. Ask me about an anime.');
+  if (intent === 'no') return waiting ? waiting.no() : say('face', 'All right.');
+  if (SMALL_TALK[intent]) return say(intent === 'compliment' ? 'face-maybe' : 'face', SMALL_TALK[intent]());
+  if (intent === 'help') return help();
+  if (intent === 'count') return count();
+  if (intent === 'last') return latest();
+  if (intent === 'pick') return pick();
+  if (intent === 'seasons') return seasons();
+  if (intent === 'add') return addByName(name, status);
+  if (intent === 'follow') return lastName ? check(`${withoutSeason(lastName)} ${name}`) : say('face', 'Which anime do you mean?');
+  if (!name) return say('face', 'Which anime do you mean? Tell me its name, please.');
+  // "did I watch Monster and Mushishi" is two questions, unless the whole thing is one title
+  const whole = lookUp(name, store.all()).kind;
+  if (parts && (whole === 'none' || whole === 'close') && parts.some(p => ['exact', 'partial', 'covered'].includes(lookUp(p, store.all()).kind))) {
+    for (const one of parts) await check(one);
+    return;
+  }
+  return check(name);
+}
+
+// ---- the page
+
+function send(text) {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (t) ask(t, () => handle(t));
+}
+
+function intro() {
+  log().append(h('div', { class: 'intro' }, h('img', { src: 'art/sit.webp', alt: '' })));
+  if (!store.all().length) return say('face', 'Hello. Your list is still empty. Would you like to paste it in? Then I can check it for you.', options(['Paste my list', () => openImport()]));
+  say('face', `${greeting()}. Ask me if you’ve watched something, and I’ll look through your list for you.`, 'Like “did I watch Frieren?”, or only the name.');
+}
+
+function hide() {
+  open = false;
+  input().blur();
+  $('#chatView').hidden = true;
+  document.body.classList.remove('chatting');
+}
+
+export function openChat(text = '') {
+  if (!open) {
+    open = true;
+    $('#chatView').hidden = false;
+    document.body.classList.add('chatting');
+    pushLayer(hide);
+  }
+  if (!log().childElementCount) intro();
+  else toEnd();
+  if (text) send(text);
+}
+
+export function setupChat() {
+  $('#chatView .chat-head').prepend(iconButton('back', 'Back', popLayer));
+  $('#chatForm button').append(icon('send'));
+  $('#chatForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    send(input().value);
+    input().value = '';
+    input().focus();
+  });
+  // The keyboard takes half the screen: keep the latest message in sight.
+  addEventListener('resize', () => { if (open) toEnd(); });
+  const start = () => { input().value = 'Did I watch '; input().focus(); };
+  const quick = [['Did I watch…', start], ...[['How many?', 0], ['Last watched', 1], ['Pick one', 2], ['New seasons', 3]]
+    .map(([text, i]) => [text, () => ask(EXAMPLES[i][0], EXAMPLES[i][1])])];
+  $('#chatQuick').append(...quick.map(([text, run]) => h('button', { type: 'button', class: 'chip', onclick: run }, text)));
+}
