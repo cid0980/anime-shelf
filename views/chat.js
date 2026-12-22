@@ -362,7 +362,8 @@ async function add(media, status) {
   const owner = members.map(onShelf).find(Boolean);
   if (owner) {
     const e = addPart(owner, media.id, status);
-    return say('face-yes', `It’s part of “${e.title}”, which is already on your list, so your count stays the same.`, cover(e));
+    if (media.id !== owner.match?.id) return say('face-yes', `It’s part of “${e.title}”, which is already on your list, so your count stays the same.`, cover(e));
+    return say('face-yes', e.status !== owner.status ? `I’ve marked “${e.title}” as ${STATUS[e.status].toLowerCase()}.` : `“${e.title}” is already on your list.`, cover(e));
   }
   const main = mainMedia(members), m = slim(main);
   let e = addEntry(m.en || m.ro, status, { ...m, sure: true }, members.map(part));
@@ -377,7 +378,8 @@ async function addByName(name, status) {
   if (status === 'watched' && await filmsAsked(name)) return;
   const known = lookUp(name, store.all());
   // A season named outright is that season, also when the anime's own name is only begun.
-  if (known.kind === 'exact' || known.kind === 'covered' || (known.kind === 'partial' && known.part && SEASONED.test(name))) {
+  const moving = status === 'watching' || status === 'dropped'; // then the beginning of one name is enough
+  if (known.kind === 'exact' || known.kind === 'covered' || (known.kind === 'partial' && (known.part ? SEASONED.test(name) : moving && known.entries.length === 1))) {
     const e = store.get(known.entries[0].id);
     if (status === 'watched' && known.part && e.status === 'watched' && !isSeen(e, known.part)) {
       addPart(e, known.part.id);
@@ -398,6 +400,11 @@ async function addByName(name, status) {
     return say('face-maybe', `${navigator.onLine ? 'I couldn’t find it online' : 'You’re offline, so I can’t look it up'}. Shall I write the name down as you typed it?`, options(['Yes, add it', asTyped]));
   }
   if (sameName(name, top)) return add(top, status);
+  const mine = onShelf(top); // only part of its name was said
+  if (mine && moving) {
+    pending = { yes: () => moved(store.get(mine.id), status), no: () => others(media.filter(m => m !== top)) };
+    return say('face-maybe', 'Is this the one you mean?', cover(mine), options(['Yes, that one', pending.yes], ['No, something else', pending.no]));
+  }
   pending = { yes: () => add(top, status), no: () => others(media.filter(m => m !== top)) };
   return say('face-maybe', status === 'planned' ? 'Shall I put this one on your plan-to-watch list?' : `Is this the one? I’ll add it as ${status}.`,
     mediaCard(top), options(['Yes, add it', pending.yes], ['No, not that one', pending.no]));
@@ -562,6 +569,74 @@ function howLong(name) {
   if (!long?.episodes) return check(name);
   return count(e.title, long.episodes, `${long.airing ? ' so far' : ''}${long.seasons > 1 ? ', across its seasons' : ''}`);
 }
+
+// ---- one anime, by message
+
+let undoLast = null; // takes back the last score or note given by message
+
+/** Does `then` with the entry meant, or asks which one. */
+function oneOf(name, then, missing) {
+  const { kind, entries } = lookUp(name, store.all());
+  if (['exact', 'covered', 'partial'].includes(kind) && entries.length === 1) return then(store.get(entries[0].id));
+  if (entries.length) return say('face-maybe', 'Which one do you mean? Tap it.', entries.slice(0, 4).map(e => cover(store.get(e.id), true, () => ask(e.title, () => then(store.get(e.id))))));
+  return missing ? missing() : say('face-no', `I don’t find “${name}” on your list.`);
+}
+
+function keep(id, patch, said) {
+  const e = store.get(id);
+  if (!e) return say('face', 'That one isn’t on your list any more.');
+  const before = Object.fromEntries(Object.keys(patch).map(k => [k, e[k]]));
+  const next = { ...e, ...patch };
+  store.put(next);
+  undoLast = () => {
+    const now = store.get(id);
+    if (!now) return say('face', 'That one isn’t on your list any more.');
+    store.put({ ...now, ...before });
+    return say('face', 'Taken back.', cover({ ...now, ...before }));
+  };
+  return say('face-yes', said, cover(next), options(['Undo', undo]));
+}
+
+function undo() {
+  const back = undoLast;
+  undoLast = null;
+  return back ? back() : say('face', 'There’s nothing of mine to take back. Right after a change there’s an Undo button at the bottom of the screen, or open the anime and change it.');
+}
+
+const rate = (name, score) => oneOf(name, e => {
+  const give = n => keep(e.id, { score: n }, `Noted: ${n} out of 10 for “${e.title}”.`);
+  return score ? give(score) : say('face', `What score out of 10 for “${e.title}”?`, options(...[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => [String(n), () => give(n)])));
+});
+
+const writeNote = (name, text) => oneOf(name, e => text
+  ? keep(e.id, { note: e.note ? `${e.note}\n${text}` : text }, e.note ? 'Added to its note.' : 'Noted.')
+  : say('face', `Tap “${e.title}” and write it under Note, or tell me “note for ${e.title}: …”.`, cover(e)));
+
+const noteOf = name => oneOf(name, e => say('face', e.note ? `Your note on “${e.title}”: ${e.note}` : `There’s no note on “${e.title}” yet.`, cover(e)));
+
+const scoreOf = name => oneOf(name, e => say('face', e.score ? `You gave “${e.title}” ${e.score} out of 10.` : `You haven’t scored “${e.title}” yet. Tell me “rate ${e.title} 8” and I’ll remember.`, cover(e)), () => check(name));
+
+const whenOut = name => oneOf(name, e => {
+  const p = partNamed(e, name), year = p ? p.y : e.match?.year;
+  return year ? say('face', `“${p ? p.t : e.title}” came out in ${year}.`, cover(e)) : check(name);
+}, () => check(name));
+
+const about = name => oneOf(name, e => say('face', 'I don’t know the story well enough to tell it. Tap it, then “Open on AniList”.', cover(e)), () => check(name));
+
+const HOW = {
+  add: 'Tell me “add Frieren”, or open Search, type the name and tap Add.',
+  remove: 'Open it and tap Remove at the bottom. An Undo button appears right after.',
+  rate: 'Open it and tap a number under Your score, or tell me “rate Frieren 9”.',
+  change: 'Open it: tap its name to change the name, or “Change poster” at the bottom.',
+  backup: 'In More, “Back up to a file” keeps a copy, and “Copy as text” gives it numbered, like your note.',
+  restore: 'In More, tap “Restore a backup” and pick the file.',
+  sort: 'Tell me “sort by name” or “sort by score”, or use the sort button on your shelf.',
+  import: 'In More, tap “Add your list” and paste your note. Only what’s new is added.',
+  hide: 'In Seasons, tap “Hide” under it.',
+  sync: 'In More, sign in with Google. Your list is then kept online too, the same on every phone.',
+};
+const HOW_ALSO = { delete: 'remove', score: 'rate', rename: 'change', edit: 'change', 'back up': 'backup', copy: 'backup', export: 'backup', paste: 'import', 'sign in': 'sync', signin: 'sync' };
+const howTo = what => say('face', HOW[HOW_ALSO[what] || what]);
 
 /** By genre if the word is one, else by the words in the names. */
 function find(what, isGenre) {
@@ -793,6 +868,14 @@ async function handle(text) {
   if (intent === 'scored') return scoredList(asked.score);
   if (intent === 'airing') return airing();
   if (intent === 'length') return howLong(asked.name);
+  if (intent === 'howto') return howTo(asked.what);
+  if (intent === 'undo') return undo();
+  if (intent === 'rate') return rate(asked.name, asked.score);
+  if (intent === 'note') return writeNote(asked.name, asked.text);
+  if (intent === 'noteOf') return noteOf(asked.name);
+  if (intent === 'scoreOf') return scoreOf(asked.name);
+  if (intent === 'when') return whenOut(asked.name);
+  if (intent === 'about') return about(asked.name);
   if (intent === 'last') return latest();
   if (intent === 'day') return onDay(asked.day);
   if (intent === 'pick') return pick();

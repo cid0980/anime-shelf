@@ -235,3 +235,24 @@ test('counting, years, releases and wiping are questions, not titles', () => {
   asked('any new seasons?', { intent: 'seasons' });
   assert.equal(understand('tell me about frieren').name, 'frieren');
 });
+
+test('a score, a note or a change can be said', () => {
+  const asked = (text, want) => assert.deepEqual(understand(text), want, text);
+  for (const text of ['rate frieren 10', 'give Frieren a 10', 'i rate frieren 10 out of 10', 'set frieren’s score to 10']) asked(text, { intent: 'rate', name: 'frieren', score: 10 });
+  asked('rate Re:Zero', { intent: 'rate', name: 're:zero', score: null });
+  asked('rate 86 9', { intent: 'rate', name: '86', score: 9 });
+  asked('what did i give Re Zero?', { intent: 'scoreOf', name: 're zero' });
+  asked('is Frieren good?', { intent: 'scoreOf', name: 'frieren' });
+  asked('add a note to Re:Zero: The Best one', { intent: 'note', name: 'Re:Zero', text: 'The Best one' });
+  asked('add a note to Frieren', { intent: 'note', name: 'Frieren', text: null });
+  asked('what is my note on frieren', { intent: 'noteOf', name: 'frieren' });
+  asked('how do i add an anime', { intent: 'howto', what: 'add' });
+  asked('how to back up my list?', { intent: 'howto', what: 'back up' });
+  asked('undo', { intent: 'undo' });
+  asked('what is Frieren about?', { intent: 'about', name: 'frieren' });
+  asked('when was frieren released', { intent: 'when', name: 'frieren' });
+  asked('change Frieren to dropped', { intent: 'add', status: 'dropped', name: 'Frieren' });
+  asked('move Frieren to plan to watch', { intent: 'add', status: 'planned', name: 'Frieren' });
+  assert.equal(understand('give me something new').intent, 'suggest');
+  assert.equal(understand('is frieren on my list').intent, 'check');
+});
