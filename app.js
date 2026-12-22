@@ -1,5 +1,5 @@
 // Starts the app and moves between its screens.
-import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './ui/dom.js';
+import { $, h, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen, enter } from './ui/dom.js';
 import { prefs, setPref } from './ui/prefs.js';
 import * as store from './lib/store.js';
 import * as keep from './lib/keep.js';
@@ -86,6 +86,7 @@ function show(next) {
   const paint = () => {
     for (const v of VIEWS) $('#view-' + v).hidden = v !== tab;
     for (const x of document.querySelectorAll('.nav button')) x.toggleAttribute('aria-current', x.dataset.tab === tab);
+    enter($('#view-' + tab));
     render();
     if (tab === 'seasons' && ready) renderSeasons();
     if (ready) seasonsDot();
@@ -194,24 +195,29 @@ async function start() {
   });
   setupSearch();
   setupChat();
-  waiting('Opening your list…');
-  const slow = setTimeout(() => waiting('Your list is taking long to open. If Anime Shelf is also open somewhere else, such as a Chrome tab, close that. Then try again.', true), 8000);
-  let opened;
-  try {
-    opened = await store.init();
-  } catch (err) {
-    clearTimeout(slow);
-    waiting(`Your list couldn’t be opened (${err?.name || err}). It has not been deleted. Try again, or restart the phone.`, true);
-    return;
-  }
-  clearTimeout(slow);
-  ready = true;
-  if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened);
+  enter($('#view-shelf'));
   store.onChange((ids, info) => {
     if (info.from === 'error') toast('Saving failed. Free some space on the phone and try again.');
     renderSoon();
     learnSoon();
   });
+  // The spare copy shows at once: a busy or nearly full phone can take long to open its database.
+  ready = store.preview();
+  if (ready) render();
+  else waiting('Opening your list…');
+  const slow = setTimeout(() => { if (!ready) waiting('Your list is taking long to open. If Anime Shelf is also open somewhere else, such as a Chrome tab, close that. Then try again.', true); }, 8000);
+  let opened;
+  try {
+    opened = await store.init();
+  } catch (err) {
+    clearTimeout(slow);
+    if (ready) toast('Your list is shown from the spare copy. Close the app and open it again.');
+    else waiting(`Your list couldn’t be opened (${err?.name || err}). It has not been deleted. Try again, or restart the phone.`, true);
+    return;
+  }
+  clearTimeout(slow);
+  ready = true;
+  if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened);
   posters.onProgress(renderProgress);
   posters.onDone((total, missing) => {
     toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found');

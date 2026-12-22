@@ -46,12 +46,15 @@ export const iconButton = (name, label, onclick, extra = '') =>
 const hue = s => [...s].reduce((a, c) => (a * 31 + c.codePointAt(0)) % 360, 7);
 const initials = s => (s.match(/[\p{L}\p{N}]+/gu) || ['?']).slice(0, 2).map(w => [...w][0]).join('').toUpperCase();
 
+const seen = new Set(); // a picture shown once comes back at once, so drawing a screen again doesn't flash
+
 export function poster(entry, big = false) {
   const box = h('span', { class: 'poster', style: `--hue:${hue(entry.title)}` }, h('b', null, initials(entry.title)));
   const src = entry.match && (big ? entry.match.big : entry.match.cover);
   if (src) {
-    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async', crossorigin: 'anonymous' });
-    img.addEventListener('load', () => img.classList.add('in'));
+    const known = seen.has(src);
+    const img = h('img', { alt: '', class: known && 'in', loading: !known && 'lazy', decoding: known ? 'sync' : 'async', crossorigin: 'anonymous' });
+    img.addEventListener('load', () => { img.classList.add('in'); seen.add(src); });
     img.addEventListener('error', () => img.remove());
     img.src = src;
     box.append(img);
@@ -86,6 +89,13 @@ export function toast(text, undo, label = 'Undo') {
   toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 6000 : 3500);
 }
 export const tick = () => navigator.vibrate?.(12);
+
+/** Rows rise in when a screen is opened, not each time something on it changes. */
+export function enter(node) {
+  node.classList.add('entering');
+  clearTimeout(node.entered);
+  node.entered = setTimeout(() => node.classList.remove('entering'), 700);
+}
 
 // Layers (search, sheets, other tabs) sit on the history, so the phone's Back button closes them.
 const layers = [];

@@ -41,15 +41,19 @@ function row({ from, part: p }) {
 
 const SEASONS = [['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['fall', 'Fall']];
 let outfit = null; // the one tapped through to
+let drawn = null, drawnFor = ''; // kept, so her picture isn't loaded again on every change
 
 function banner() {
   const now = new Date();
   const ahead = now.getMonth() % 3 === 2; // in a season's last month, look to the next one
   const at = new Date(now.getFullYear(), now.getMonth() + (ahead ? 1 : 0), 1);
   const season = Math.floor(at.getMonth() / 3);
+  const key = `${at.getFullYear()} ${season} ${ahead}`;
+  if (key === drawnFor) return drawn;
+  drawnFor = key;
   const picture = () => `art/${SEASONS[outfit ?? season][0]}.webp`;
   const img = h('img', { src: picture(), alt: '' });
-  return h('div', { class: 'season' },
+  return drawn = h('div', { class: 'season' },
     h('div', null,
       h('strong', null, `${SEASONS[season][1]} ${at.getFullYear()}`),
       h('span', null, ahead ? `starts in ${at.toLocaleString('en', { month: 'long' })}` : 'is airing now'),

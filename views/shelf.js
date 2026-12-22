@@ -1,5 +1,5 @@
 // The home screen: tabs by status, a list or a wall of posters, with headings.
-import { h, $, icon, poster, details, iconButton, openSheet, closeSheet } from '../ui/dom.js';
+import { h, $, icon, poster, details, iconButton, openSheet, closeSheet, enter } from '../ui/dom.js';
 import { prefs, setPref } from '../ui/prefs.js';
 import { sorted, sectionOf, needsCheck, SORTS, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
@@ -50,7 +50,7 @@ function openFrom(row, id) {
 
 function sortSheet() {
   openSheet('Order', Object.entries(SORTS).map(([key, text]) =>
-    h('button', { class: 'line', 'aria-pressed': String(prefs.sort === key), onclick: () => { setPref('sort', key); renderShelf(); closeSheet(); scrollTo(0, 0); } },
+    h('button', { class: 'line', 'aria-pressed': String(prefs.sort === key), onclick: () => { setPref('sort', key); enter($('#view-shelf')); renderShelf(); closeSheet(); scrollTo(0, 0); } },
       h('span', null, text), prefs.sort === key ? icon('check') : null)));
 }
 
@@ -168,7 +168,7 @@ export function renderShelf() {
   if (ul.parentNode !== view) view.replaceChildren(ask(), chips, progress, notices, ul);
   const scroll = chips.scrollLeft;
   chips.replaceChildren(...Object.entries(TAB).filter(([t]) => counts[t] || t === 'all').map(([t, text]) =>
-    h('button', { class: 'chip', role: 'tab', 'aria-selected': String(prefs.filter === t), onclick: () => { setPref('filter', t); renderShelf(); scrollTo(0, 0); } },
+    h('button', { class: 'chip', role: 'tab', 'aria-selected': String(prefs.filter === t), onclick: () => { setPref('filter', t); enter(view); renderShelf(); scrollTo(0, 0); } },
       text, h('small', null, String(counts[t])))));
   chips.scrollLeft = scroll;
 

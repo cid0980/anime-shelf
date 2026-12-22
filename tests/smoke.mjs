@@ -35,6 +35,7 @@ async function shot(name) {
     return !r.width || r.bottom < 0 || r.top > innerHeight || i.complete;
   }));
   await page.screenshot({ path: join(shots, name + '.png'), animations: 'disabled' });
+  assert.doesNotMatch(await page.locator('body').innerText(), /\[object /, name); // nothing printed as code
 }
 const tab = name => page.locator('.nav').getByRole('button', { name, exact: true }).click();
 const button = name => page.getByRole('button', { name, exact: true });
@@ -167,6 +168,9 @@ await page.locator('#panel').waitFor({ state: 'hidden' });
 await button('Mark Frieren Season 2 as watched').click();
 await page.getByText('Counted under Frieren').waitFor();
 await page.waitForFunction(() => document.querySelectorAll('#view-seasons .item').length === 1);
+// Only what was tapped changes: nothing on the screen rises in or loads again.
+assert.equal(await page.evaluate(() => document.getAnimations().filter(a => a.animationName === 'rise').length), 0);
+assert.equal(await page.locator('#view-seasons .poster img:not(.in)').count(), 0);
 
 // Ask her.
 await tab('Mahiru');
@@ -310,6 +314,40 @@ await joined.getByRole('button').click();
 await two.locator('#panel .parts li').filter({ hasText: 'Mushishi Season 2' }).waitFor({ state: 'attached' });
 await two.getByText('Seasons and films inside (1)').click();
 await two.screenshot({ path: join(shots, '16-inside.png'), animations: 'disabled' });
+// Marking something inside leaves the sheet as it was: still open there, not back at the top.
+const later = two.locator('#panel .parts li').filter({ hasText: 'Mushishi Season 2' });
+if (await later.getByRole('button', { name: 'I watched it' }).count()) {
+  await later.getByRole('button', { name: 'I watched it' }).click();
+  await later.locator('.seen').waitFor();
+  assert.ok(await two.locator('#panel details.parts').evaluate(d => d.open));
+}
+
+// A phone slow to open its database still shows the list at once, and takes a change made meanwhile.
+const slow = await two.context().newPage();
+slow.on('pageerror', e => errors.push(e.message));
+await slow.addInitScript(() => {
+  const open = IDBFactory.prototype.open;
+  IDBFactory.prototype.open = function (...args) {
+    const later = {};
+    setTimeout(() => {
+      const real = open.apply(this, args);
+      real.onupgradeneeded = () => { later.result = real.result; later.onupgradeneeded?.(); };
+      real.onsuccess = () => { later.result = real.result; later.onsuccess?.(); window.databaseOpen = true; };
+      real.onerror = () => { later.error = real.error; later.onerror?.(); };
+    }, 4000);
+    return later;
+  };
+});
+await slow.goto(URL_);
+await slow.locator('#view-shelf .item').filter({ hasText: 'Mushishi' }).waitFor({ timeout: 3000 });
+assert.equal(await slow.evaluate(() => !!window.databaseOpen), false);
+await slow.locator('#view-shelf .item button').filter({ hasText: 'Mushishi' }).click();
+await slow.locator('#panel').getByRole('button', { name: 'Watching', exact: true }).click();
+await slow.waitForFunction(() => window.databaseOpen);
+await slow.waitForTimeout(300);
+await slow.reload();
+await slow.locator('#view-shelf .item').filter({ hasText: 'Mushishi' }).filter({ hasText: 'Watching' }).waitFor();
+await slow.close();
 assert.deepEqual(errors, []);
 
 // Installable, and opens without a network once seen.

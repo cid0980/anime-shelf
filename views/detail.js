@@ -1,5 +1,5 @@
 // One anime: status, your score, a note, its poster.
-import { h, icon, poster, details, FORMAT, segmented, openSheet, closeSheet, flushSheet, toast, tick } from '../ui/dom.js';
+import { h, $, icon, poster, details, FORMAT, segmented, openSheet, closeSheet, flushSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
 import { plain, slim, normalize } from '../lib/parse.js';
 import { STATUS, watchedAll } from '../lib/shelf.js';
@@ -26,6 +26,8 @@ function insides(e) {
         : open(p) ? h('button', { class: 'text-btn', onclick: () => { addPart(e, p.id); openDetail(e.id); } }, 'I watched it')
           : e.status === 'watched' ? h('span', { class: 'seen', title: 'Watched' }, icon('check')) : null))));
 }
+
+let showing = null; // whose sheet was drawn last, so drawing it again keeps the place
 
 export function openDetail(id) {
   flushSheet();
@@ -63,6 +65,8 @@ export function openDetail(id) {
     } }, String(i)));
   }
 
+  const was = showing === id && $('#panel .hero') && { at: $('#panel .sheet-body').scrollTop, open: $('#panel details.parts')?.open };
+  showing = id;
   openSheet(e.n ? '#' + e.n : STATUS[e.status], [
     h('div', { class: 'hero', style: m?.big && `--art:url("${m.big}")` }, poster(e, true), h('div', { class: 'text' },
       name,
@@ -93,6 +97,10 @@ export function openDetail(id) {
         toast(`Removed ${old.title}`, () => { numbers.undo(); store.put({ ...old, deleted: false }); });
       } }, 'Remove')),
   ], { onClose: save });
+  if (!was) return;
+  const inside = $('#panel details.parts');
+  if (inside && was.open !== undefined) inside.open = was.open;
+  $('#panel .sheet-body').scrollTop = was.at;
 }
 
 function openPosterPicker(id) {

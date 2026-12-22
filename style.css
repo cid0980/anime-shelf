@@ -67,9 +67,9 @@ h3{margin:20px 0 6px;color:var(--muted);font-size:13px;font-weight:600}
 .chip[aria-selected=true] small{color:inherit;opacity:.7}
 
 .list{list-style:none;margin:0;padding:0}
-.list .item:nth-child(-n+10){animation:rise .4s cubic-bezier(.2,.85,.25,1) both}
-.list .item:nth-child(2){animation-delay:30ms}.list .item:nth-child(3){animation-delay:60ms}.list .item:nth-child(4){animation-delay:90ms}.list .item:nth-child(5){animation-delay:120ms}
-.list .item:nth-child(6){animation-delay:150ms}.list .item:nth-child(7){animation-delay:180ms}.list .item:nth-child(8){animation-delay:210ms}.list .item:nth-child(n+9):nth-child(-n+10){animation-delay:240ms}
+.entering .list .item:nth-child(-n+10){animation:rise .4s cubic-bezier(.2,.85,.25,1) both}
+.entering .list .item:nth-child(2){animation-delay:30ms}.entering .list .item:nth-child(3){animation-delay:60ms}.entering .list .item:nth-child(4){animation-delay:90ms}.entering .list .item:nth-child(5){animation-delay:120ms}
+.entering .list .item:nth-child(6){animation-delay:150ms}.entering .list .item:nth-child(7){animation-delay:180ms}.entering .list .item:nth-child(8){animation-delay:210ms}.entering .list .item:nth-child(n+9):nth-child(-n+10){animation-delay:240ms}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}}
 .item{content-visibility:auto;contain-intrinsic-size:auto 108px;min-width:0}
 .section{position:sticky;top:60px;z-index:3;padding:14px 18px 6px;background:var(--bg);color:var(--accent);font-size:12.5px;font-weight:800;letter-spacing:.4px}
