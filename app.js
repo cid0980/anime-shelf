@@ -17,15 +17,20 @@ let tab = 'shelf';
 function applyTheme() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  $('meta[name="theme-color"]').content = dark ? '#111115' : '#fbfbf9';
+  $('meta[name="theme-color"]').content = dark ? '#3b2c19' : '#fbe3b4'; // the top of the page
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 document.addEventListener('theme', applyTheme);
 
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour >= 5 && hour < 12 ? 'Good morning' : hour >= 12 && hour < 17 ? 'Good afternoon' : 'Good evening';
+};
+
 function header() {
   $('#title').textContent = TITLES[tab];
   const watched = store.all().filter(e => e.status === 'watched').length;
-  $('#sub').textContent = tab === 'shelf' && store.all().length ? `${watched} watched` : '';
+  $('#sub').textContent = tab === 'shelf' && store.all().length ? `${greeting()} · ${watched} watched` : '';
   $('#actions').replaceChildren(...(tab === 'shelf' && store.all().length ? shelfActions() : []));
 }
 

@@ -63,15 +63,21 @@ export function renderProgress() {
   if (box) box.replaceChildren(finderLine() || '');
 }
 
+// Her shelf rests on the search bar. Built once, so the picture is not loaded again on every change.
+let askBlock = null;
+const ask = () => askBlock ||= h('div', { class: 'ask' },
+  h('button', { class: 'ask-bar', type: 'button', onclick: () => openSearch() }, icon('search'), h('span', null, 'Did I watch it?')),
+  h('img', { class: 'sit', src: 'art/sit.webp', alt: '', width: '482', height: '640' }));
+
 export function renderShelf() {
   const view = $('#view-shelf');
   if (!view || view.hidden) return;
   const list = store.all();
   if (!list.length) {
-    view.replaceChildren(h('section', { class: 'empty' },
-      h('img', { src: 'icons/icon.svg', alt: '', width: '72', height: '72' }),
+    view.replaceChildren(h('section', { class: 'empty welcome' },
+      h('img', { src: 'art/welcome.webp', alt: '', width: '496', height: '820' }),
       h('h2', null, 'Start your shelf'),
-      h('p', null, 'Bring the list you already keep, or search and add one at a time.'),
+      h('p', null, 'Mahiru will keep track of what you watch.'),
       h('button', { class: 'btn primary', onclick: () => openImport() }, 'Paste your list'),
       h('button', { class: 'text-btn', onclick: () => openSearch() }, 'Search and add'),
       h('button', { class: 'text-btn muted', onclick: () => openSync() }, 'Already synced? Sign in')));
@@ -98,7 +104,7 @@ export function renderShelf() {
       openDetail(all[Math.floor(Math.random() * all.length)].id);
     } }, icon('shuffle'), 'Pick one for me') : '';
   const scroll = view.querySelector('.chips')?.scrollLeft || 0;
-  view.replaceChildren(chips, h('div', { id: 'progress' }), pick, h('ul', { class: 'list ' + prefs.layout }, items));
+  view.replaceChildren(ask(), chips, h('div', { id: 'progress' }), pick, h('ul', { class: 'list ' + prefs.layout }, items));
   chips.scrollLeft = scroll;
   renderProgress();
 }

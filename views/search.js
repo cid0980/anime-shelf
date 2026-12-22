@@ -76,6 +76,12 @@ export function mediaRow(media, extraLine, onOpen = () => openPreview(media)) {
     side);
 }
 
+// She answers with her face: yes, not yet, or not quite. One picture of each, reused while typing.
+const faces = {};
+const face = name => faces[name] ||= h('img', { src: `art/${name}.webp`, alt: '' });
+const verdict = (name, lead, text, more) => h('div', { class: 'verdict ' + name }, face(name),
+  h('div', null, h('span', { class: 'lead' }, lead), h('strong', null, text), more ? h('small', null, more) : null));
+
 function renderLocal() {
   const q = query(), box = $('#local');
   if (!q) {
@@ -86,13 +92,13 @@ function renderLocal() {
   }
   const { hits, close } = findOnShelf(q, store.all());
   if (!hits.length) {
-    box.replaceChildren(h('div', { class: 'verdict no' }, h('strong', null, 'Not on your shelf')));
+    box.replaceChildren(verdict('no', 'Not yet', 'Not on your shelf', 'You can add it below.'));
   } else {
-    const seen = !close && hits.some(e => e.status === 'watched');
+    const watched = !close && hits.find(e => e.status === 'watched');
     box.replaceChildren(
-      h('div', { class: 'verdict ' + (seen ? 'yes' : 'maybe') },
-        seen ? icon('check') : null,
-        h('strong', null, close ? 'No exact match. Closest on your shelf:' : seen ? 'You’ve watched this' : 'On your shelf, not marked watched')),
+      watched ? verdict('yes', 'Yes!', 'You’ve watched this', [watched.n && '#' + watched.n, watched.score && `you gave it ${watched.score}`].filter(Boolean).join(' · '))
+        : close ? verdict('maybe', 'Hmm…', 'No exact match. Closest on your shelf:')
+          : verdict('maybe', 'Not quite', 'On your shelf, not marked watched', STATUS[hits[0].status]),
       ...hits.slice(0, 8).map(shelfRow),
       hits.length > 8 ? h('p', { class: 'note' }, `and ${hits.length - 8} more`) : '');
   }

@@ -73,6 +73,24 @@ function row({ from, media }) {
         quick('Hide', `Don’t show ${name}`, hide, 'muted')))));
 }
 
+const SEASONS = [['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['fall', 'Fall']];
+let outfit = null; // the one tapped through to
+
+function banner() {
+  const now = new Date();
+  const ahead = now.getMonth() % 3 === 2; // in a season's last month, look to the next one
+  const at = new Date(now.getFullYear(), now.getMonth() + (ahead ? 1 : 0), 1);
+  const season = Math.floor(at.getMonth() / 3);
+  const picture = () => `art/${SEASONS[outfit ?? season][0]}.webp`;
+  const img = h('img', { src: picture(), alt: '' });
+  return h('div', { class: 'season' },
+    h('div', null,
+      h('strong', null, `${SEASONS[season][1]} ${at.getFullYear()}`),
+      h('span', null, ahead ? `starts in ${at.toLocaleString('en', { month: 'long' })}` : 'is airing now'),
+      h('p', { class: 'note' }, 'Sequels to what you’ve watched that aren’t on your shelf yet.')),
+    h('button', { type: 'button', 'aria-label': 'Change her outfit', onclick: () => { outfit = ((outfit ?? season) + 1) % 4; img.src = picture(); } }, img));
+}
+
 function render() {
   const view = $('#view-seasons');
   if (!view || view.hidden || !cache) return;
@@ -80,7 +98,7 @@ function render() {
   const found = newSeasons(list, cache.relations, hidden);
   const matched = list.filter(e => e.match).length;
   view.replaceChildren(
-    h('p', { class: 'note' }, 'Sequels to what you’ve watched that aren’t on your shelf yet.'),
+    banner(),
     running ? h('div', { class: 'progress' }, h('span', null, `Checking ${running.done} of ${running.total}`), h('i', { style: `width:${Math.round(100 * running.done / running.total)}%` })) : '',
     error ? h('p', { class: 'note' }, error) : '',
     found.length ? h('ul', { class: 'list' }, found.map(row))

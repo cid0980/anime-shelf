@@ -15,6 +15,12 @@ and works offline.
 - **Sync.** Optional Google sign-in shows the same list on any phone. It works offline and catches up later.
 - **Yours.** Saved on the device, with file backup and restore.
 
+## Pictures
+
+The anime pictures are AI-generated fan art of Mahiru Shiina from *The Angel Next Door Spoils Me Rotten*, drawn
+for this app. The character belongs to her creators; this is not official art. The font is
+[Nunito](https://github.com/googlefonts/nunito) (`fonts/OFL.txt`).
+
 ## Layout
 
 | Folder | What is in it |

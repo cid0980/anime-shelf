@@ -33,9 +33,11 @@ const button = name => page.getByRole('button', { name, exact: true });
 const items = page.locator('#view-shelf .item');
 const item = (title, not) => items.filter({ hasText: title }).filter(not ? { hasNotText: not } : {});
 const sub = () => page.locator('#sub').textContent();
+const pictured = selector => page.waitForFunction(s => document.querySelector(s)?.naturalWidth > 0, selector);
 
 await page.goto(URL_);
 await page.getByRole('heading', { name: 'Start your shelf' }).waitFor();
+await pictured('.welcome img');
 await shot('01-empty');
 
 // Paste the note.
@@ -48,10 +50,11 @@ await shot('02-import');
 await button('Add 8 to shelf').click();
 await page.waitForFunction(() => document.querySelectorAll('#view-shelf .item').length === 8 && document.querySelectorAll('#view-shelf .poster img').length === 7, null, { timeout: 30000 });
 await page.locator('#sheet').waitFor({ state: 'hidden' });
-assert.equal(await sub(), '8 watched');
+assert.match(await sub(), /^Good (morning|afternoon|evening) · 8 watched$/);
 assert.match(await items.first().textContent(), /Monster.*#8/);
 await item('Nothing Real').getByText('No poster found').waitFor();
 await page.getByRole('tab', { name: /Check posters/ }).waitFor();
+await pictured('.sit');
 await shot('03-shelf');
 
 // Have I watched it?
@@ -61,9 +64,12 @@ const bar = await page.locator('#searchView .bar').boundingBox();
 assert.ok(bar.height >= 56 && bar.y >= 0, 'the search box is not squashed');
 await q.fill('bebop');
 await page.getByText('You’ve watched this').waitFor();
+await pictured('.verdict.yes img');
 await shot('04-search-yes');
 await q.fill('mushisi');
 await page.getByText('Closest on your shelf').waitFor();
+await pictured('.verdict.maybe img');
+await shot('04b-search-close');
 await q.fill('#3');
 assert.equal(await page.locator('#local .row').count(), 1);
 await q.fill('Monster');
@@ -73,6 +79,8 @@ assert.match(await page.locator('#online .have').first().textContent(), /#4/);
 // Add from the results: one tap, or open it and pick how.
 await q.fill('Vinland Saga');
 await page.getByText('Not on your shelf').waitFor();
+await pictured('.verdict.no img');
+await shot('04c-search-no');
 await button('Add Vinland Saga as watched').click();
 await page.getByText('Added as #9').waitFor();
 await page.locator('#online .have').first().waitFor();
@@ -85,7 +93,7 @@ await page.getByText('Added as watching').waitFor();
 await page.locator('#sheet').waitFor({ state: 'hidden' });
 await page.goBack();
 await page.locator('#searchView').waitFor({ state: 'hidden' });
-assert.equal(await sub(), '9 watched');
+assert.match(await sub(), /· 9 watched$/);
 
 // Score, note and status; they survive a restart.
 const vinland = () => item('Vinland Saga', 'Season 2').getByRole('button');
@@ -188,6 +196,7 @@ await offline.reload();
 await live.setOffline(true);
 await offline.reload();
 await offline.getByRole('heading', { name: 'Start your shelf' }).waitFor();
+await offline.waitForFunction(() => document.querySelector('.welcome img').naturalWidth > 0); // the picture is kept too
 
 await browser.close();
 server.close();
