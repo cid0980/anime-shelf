@@ -60,8 +60,8 @@ test('offers only seasons that are new to the shelf', () => {
   ];
   assert.ok(watchedAll(list[1]));
   const ids = hidden => newSeasons(list, hidden, 2026).map(x => x.part.id);
-  assert.deepEqual(ids(), [10, 41, 21]); // airing first, upcoming last; old, mini, special, marked and planned ones are left out
-  assert.deepEqual(ids(new Set([10])), [41, 21]);
+  assert.deepEqual(ids(), [10, 21, 41]); // airing first, then what is coming, soonest first; old, mini, special, marked and planned ones are left out
+  assert.deepEqual(ids(new Set([10])), [21, 41]);
 });
 
 test('keeps your numbers on import and carries on from the last one', () => {

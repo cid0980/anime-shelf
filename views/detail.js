@@ -35,6 +35,7 @@ export function openDetail(id) {
   const e = store.get(id);
   if (!e) return closeSheet();
   const m = e.match;
+  const aired = !m?.episodes && e.parts?.find(p => p.id === m?.id)?.a; // still going: how far it has got
   let timer = 0, noteTyped = false, nameTyped = false;
   const note = h('textarea', { class: 'field', rows: '2', placeholder: 'Anything to remember', 'aria-label': 'Note' });
   note.value = e.note || '';
@@ -71,7 +72,7 @@ export function openDetail(id) {
   openSheet(e.n ? '#' + e.n : STATUS[e.status], [
     h('div', { class: 'hero', style: m?.big && `--art:url("${m.big}")` }, poster(e, true), h('div', { class: 'text' },
       name,
-      h('p', { class: 'meta' }, details(m) || 'No details yet'),
+      h('p', { class: 'meta' }, [details(m), aired ? `${aired.toLocaleString()} ep so far` : ''].filter(Boolean).join(' · ') || 'No details yet'),
       m?.ro && normalize(m.ro) !== normalize(e.title) ? h('p', { class: 'meta' }, m.ro) : null,
       m?.genres?.length ? h('p', { class: 'meta' }, m.genres.join(', ')) : null,
       watchedAll(e) ? h('p', { class: 'meta' }, 'All seasons watched') : null)),
