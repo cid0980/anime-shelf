@@ -70,7 +70,7 @@ export function renderMore() {
     installed() ? '' : line('Install on this phone', canPrompt() ? 'Opens like any other app' : '', install),
     h('div', { class: 'setting' }, h('span', null, 'Look'),
       segmented({ auto: 'Auto', light: 'Light', dark: 'Dark' }, prefs.theme, v => { setPref('theme', v); document.dispatchEvent(new Event('theme')); }, 'Look')),
-    keep.history().map(e => h('p', { class: 'note small' }, `The phone cleared the app’s storage: ${new Date(e.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. `
+    keep.history().map(e => h('p', { class: 'note small' }, `The phone ${e.fresh === false ? 'had lost changes' : 'cleared the app’s storage'}: ${new Date(e.at).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}. `
       + `${e.restored ? `${e.restored} came back from the spare copy` : 'No spare copy was left'}. Protected: ${e.persisted ? 'yes' : 'no'}${e.free != null ? `, ${e.free} GB free for apps` : ''}.`)),
     h('p', { class: 'note small' }, 'Your shelf is saved on this device, and online only if you sign in. Names are sent to AniList (anilist.co) to find posters and details.'));
 }

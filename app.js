@@ -95,11 +95,11 @@ function takeShared() {
 }
 
 // Kept for More, so that a screenshot tells what happened.
-async function noteCleared(restored) {
-  if (restored) toast('Your phone had cleared the app’s storage. The list is back from the spare copy.');
+async function noteCleared({ fresh, restored }) {
+  if (restored) toast(fresh ? 'Your phone had cleared the app’s storage. The list is back from the spare copy.' : `${restored} changes the phone had lost are back from the spare copy.`);
   const persisted = await navigator.storage?.persisted?.().catch(() => null);
   const { quota, usage } = await navigator.storage?.estimate?.().catch(() => ({})) || {};
-  keep.note({ restored, persisted, free: quota ? Math.round((quota - usage) / 1e8) / 10 : null });
+  keep.note({ fresh, restored, persisted, free: quota ? Math.round((quota - usage) / 1e8) / 10 : null });
   renderMore();
 }
 
@@ -163,7 +163,7 @@ async function start() {
   }
   clearTimeout(slow);
   ready = true;
-  if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened.restored);
+  if (opened.restored || (opened.fresh && prefs.sync)) noteCleared(opened);
   store.onChange((ids, info) => {
     if (info.from === 'error') toast('Saving failed. Free some space on the phone and try again.');
     renderSoon();

@@ -54,10 +54,12 @@ const typing = () => show(h('div', { class: 'msg her typing', 'aria-label': 'Loo
 function ask(text, run) {
   for (const old of log().querySelectorAll('.replies')) old.remove();
   show(h('div', { class: 'msg me' }, h('div', { class: 'bubble' }, text)));
-  queue = queue.then(() => pause(220)).then(run).catch(err => {
+  const sorry = err => {
     console.warn(err);
     say('face-no', 'I’m sorry, something went wrong. Could you ask me once more?');
-  });
+  };
+  // One answer that never comes must not silence all the ones after it.
+  queue = queue.then(() => pause(220)).then(() => Promise.race([Promise.resolve().then(run).catch(sorry), pause(12000)]));
 }
 
 const options = (...list) => h('div', { class: 'replies' }, list.map(([text, run]) =>
@@ -470,12 +472,23 @@ async function joining(name) {
     return words.every(w => titles.some(t => normalize(t).includes(w))) || titles.some(t => tight(t).includes(tight(name)));
   };
   // Which seasons and films belong together is read in the background; what is asked about is read now.
-  if (words.length && stories.unread().some(e => about([e]))) {
-    const wait = typing();
-    try { await stories.learn(stories.unread().filter(e => about([e]))); }
-    catch { wait.remove(); return say('face-maybe', 'I couldn’t look that up just now. Please ask me again in a minute.'); }
-    wait.remove();
+  // Her answers go one at a time, so a slow lookup must not hold up the questions that follow.
+  const mine = () => (words.length ? store.all().filter(e => about([e])) : []);
+  if (mine().some(e => !e.match && !e.tried) || stories.unread().some(e => words.length && about([e]))) {
+    const job = (async () => {
+      await Promise.all(mine().filter(e => !e.match && !e.tried).slice(0, 10).map(e => settle(e.id)));
+      await stories.learn(stories.unread().filter(e => about([e])));
+    })(), wait = typing();
+    try { await within(job, 6000); }
+    catch {
+      job.then(() => joinAnswer(words, about), () => say('face-maybe', 'I couldn’t look up its seasons just now. Please ask me again in a minute.'));
+      return say('face', 'Looking that up is taking long. I’ll tell you here when I have it.');
+    } finally { wait.remove(); }
   }
+  return joinAnswer(words, about);
+}
+
+function joinAnswer(words, about) {
   const groups = waiting().filter(g => !words.length || about(g));
   const matching = posters.status().waiting, reading = words.length ? 0 : stories.unread().length;
   if (reading) stories.start();
