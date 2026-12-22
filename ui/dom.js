@@ -78,9 +78,9 @@ export function segmented(options, value, onPick, label) {
 }
 
 let toastTimer = 0;
-export function toast(text, undo) {
+export function toast(text, undo, label = 'Undo') {
   const box = $('#toast');
-  box.replaceChildren(h('span', null, text), undo ? h('button', { onclick: () => { box.hidden = true; undo(); } }, 'Undo') : '');
+  box.replaceChildren(h('span', null, text), undo ? h('button', { onclick: () => { box.hidden = true; undo(); } }, label) : '');
   box.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { box.hidden = true; }, undo ? 6000 : 3500);

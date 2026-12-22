@@ -13,6 +13,8 @@ import { renderMore } from './views/more.js';
 import { openImport } from './views/importer.js';
 import { startSync, onSyncChange } from './views/sync.js';
 
+window.started = true; // boot.js offers a repair when this is never reached
+
 const VIEWS = ['shelf', 'seasons', 'more'];
 const TITLES = { shelf: 'Anime Shelf', seasons: 'New seasons', more: 'More' };
 let tab = 'shelf';
@@ -115,6 +117,11 @@ async function start() {
   navigator.storage?.persist?.().catch(() => {});
   if (!prefs.postersPaused) posters.start();
   learnSoon();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const had = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+    // Not reloaded by itself: a half-typed message or a pasted list must not disappear.
+    if (had) navigator.serviceWorker.addEventListener('controllerchange', () => toast('A new version is ready.', () => location.reload(), 'Restart'), { once: true });
+  }
 }
 start();

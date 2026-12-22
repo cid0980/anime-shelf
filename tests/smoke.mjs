@@ -7,7 +7,9 @@ import { chromium, devices } from 'playwright';
 import { URL_, serve, standIn } from './helpers.mjs';
 
 const [site = '_site', shots = 'shots'] = process.argv.slice(2);
-const server = await serve(site);
+// Set to stand for a half-arrived update: the server then has a module the kept copy doesn't match.
+let halfNew = false;
+const server = await serve(site, (path, body) => (halfNew && path === '/views/more.js' ? 'export const nothing = 1;' : body));
 await mkdir(shots, { recursive: true });
 
 const browser = await chromium.launch();
@@ -265,10 +267,24 @@ await offline.evaluate(() => navigator.serviceWorker.ready);
 const manifest = await offline.evaluate(async () => (await fetch('manifest.webmanifest')).json());
 for (const icon of manifest.icons) assert.equal((await offline.request.get(URL_ + icon.src)).status(), 200, icon.src);
 await offline.reload();
+// The kept files are served as one set, so a changed file on the server can't be mixed in.
+halfNew = true;
+await offline.reload();
+await offline.getByRole('heading', { name: 'Start your shelf' }).waitFor();
+halfNew = false;
 await live.setOffline(true);
 await offline.reload();
 await offline.getByRole('heading', { name: 'Start your shelf' }).waitFor();
 await offline.waitForFunction(() => document.querySelector('.welcome img').naturalWidth > 0); // the picture is kept too
+
+const broken = await (await browser.newContext({ ...phone })).newPage();
+halfNew = true;
+await broken.goto(URL_);
+await broken.getByText('Your list is safe').waitFor();
+await broken.screenshot({ path: join(shots, '17-repair.png') });
+halfNew = false;
+await broken.getByRole('button', { name: 'Repair' }).click();
+await broken.getByRole('heading', { name: 'Start your shelf' }).waitFor();
 
 await browser.close();
 server.close();

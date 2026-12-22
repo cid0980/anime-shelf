@@ -4,7 +4,7 @@ set -euo pipefail
 out=${1:-_site}
 rm -rf "$out"
 mkdir -p "$out/lib" "$out/ui" "$out/views" "$out/icons" "$out/art" "$out/fonts"
-cp index.html style.css app.js manifest.webmanifest "$out/"
+cp index.html boot.js style.css app.js manifest.webmanifest "$out/"
 cp lib/*.js "$out/lib/"
 cp ui/*.js "$out/ui/"
 cp views/*.js "$out/views/"
