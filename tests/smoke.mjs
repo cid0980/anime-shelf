@@ -62,7 +62,8 @@ assert.match(await sub(), /^Good (morning|afternoon|evening) · 8 watched$/);
 assert.match(await items.first().textContent(), /Monster.*#8/);
 await item('Nothing Real').getByText('No poster found').waitFor();
 await page.getByRole('tab', { name: /Check posters/ }).waitFor();
-await pictured('.sit');
+assert.match(await page.locator('header.top').evaluate(el => getComputedStyle(el).backgroundImage), /art\/hero\.webp/);
+assert.equal(await page.evaluate(async () => (await fetch('art/hero.webp')).status), 200);
 await shot('03-shelf');
 
 // Have I watched it?

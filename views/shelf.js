@@ -14,9 +14,11 @@ const TAB = { all: 'All', watched: 'Watched', watching: 'Watching', planned: 'Pl
 const inTab = (e, tab) => tab === 'all' || (tab === 'check' ? needsCheck(e) : e.status === tab);
 
 export function row(e, { showStatus = true } = {}) {
+  const grid = prefs.layout === 'grid', cover = poster(e, grid);
+  if (grid && e.n) cover.append(h('em', { class: 'num' }, '#' + e.n)); // the number sits on the cover
   return h('li', { class: 'item', 'data-id': e.id },
     h('button', { class: 'row', onclick: () => openDetail(e.id) },
-      poster(e, prefs.layout === 'grid'),
+      cover,
       h('span', { class: 'text' },
         h('span', { class: 'title' }, e.title),
         h('span', { class: 'meta' }, details(e.match, [e.n && '#' + e.n]) || 'No details yet'),
@@ -63,11 +65,10 @@ export function renderProgress() {
   if (box) box.replaceChildren(finderLine() || '');
 }
 
-// Her shelf rests on the search bar. Built once, so the picture is not loaded again on every change.
+// The search bar rests on the lower edge of her picture.
 let askBlock = null;
 const ask = () => askBlock ||= h('div', { class: 'ask' },
-  h('button', { class: 'ask-bar', type: 'button', onclick: () => openSearch() }, icon('search'), h('span', null, 'Did I watch it?')),
-  h('img', { class: 'sit', src: 'art/sit.webp', alt: '', width: '482', height: '640' }));
+  h('button', { class: 'ask-bar', type: 'button', onclick: () => openSearch() }, icon('search'), h('span', null, 'Did I watch it?')));
 
 // Rows are built once and reused. With hundreds of titles, building them all again on every change or
 // tab switch made the phone stutter. An edited entry is a new object, so it gets a new row.

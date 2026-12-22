@@ -25,7 +25,7 @@ let ready = false; // the list has been read from the phone. Until then it must 
 function applyTheme() {
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  $('meta[name="theme-color"]').content = dark ? '#3b2c19' : '#fbe3b4'; // the top of the page
+  barColour();
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 document.addEventListener('theme', applyTheme);
@@ -33,8 +33,17 @@ document.addEventListener('theme', applyTheme);
 function header() {
   $('#title').textContent = TITLES[tab];
   const watched = store.all().filter(e => e.status === 'watched').length;
-  $('#sub').textContent = tab === 'shelf' && store.all().length ? `${greeting()} · ${watched} watched` : '';
-  $('#actions').replaceChildren(...(tab === 'shelf' && store.all().length ? shelfActions() : []));
+  const home = tab === 'shelf' && store.all().length > 0; // her picture fills the top of the list
+  document.body.classList.toggle('home', home);
+  $('#sub').replaceChildren(...(home ? [h('span', null, greeting()), h('i', null, ' · '), h('b', null, String(watched)), h('span', null, ' watched')] : []));
+  $('#actions').replaceChildren(...(home ? shelfActions() : []));
+  barColour();
+}
+// The status bar takes the colour of the top of the page.
+function barColour() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const home = document.body.classList.contains('home');
+  $('meta[name="theme-color"]').content = dark ? (home ? '#17120c' : '#3b2c19') : home ? '#fffaf1' : '#fbe3b4';
 }
 
 function render() {
@@ -154,7 +163,7 @@ function backToPlace() {
 async function start() {
   applyTheme();
   for (const b of document.querySelectorAll('.nav button')) {
-    b.prepend(icon(b.dataset.tab));
+    b.prepend(b.dataset.tab === 'mahiru' ? h('img', { class: 'face', src: 'art/face.webp', alt: '' }) : icon(b.dataset.tab));
     b.addEventListener('click', () => go(b.dataset.tab));
   }
   $('#backdrop').addEventListener('click', closeSheet);

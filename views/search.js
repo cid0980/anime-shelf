@@ -57,7 +57,7 @@ export function openPreview(media, members = [media]) {
   const m = slim(media), name = m.en || m.ro;
   const others = members.filter(x => x.id !== media.id).map(x => part(x));
   openSheet('Add', [
-    h('div', { class: 'hero' }, poster({ title: name, match: m }, true), h('div', { class: 'text' },
+    h('div', { class: 'hero', style: m.big && `--art:url("${m.big}")` }, poster({ title: name, match: m }, true), h('div', { class: 'text' },
       h('p', { class: 'name' }, name),
       h('p', { class: 'meta' }, details(m)),
       m.ro && m.ro !== name ? h('p', { class: 'meta' }, m.ro) : null,

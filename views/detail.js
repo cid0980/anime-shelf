@@ -64,7 +64,7 @@ export function openDetail(id) {
   }
 
   openSheet(e.n ? '#' + e.n : STATUS[e.status], [
-    h('div', { class: 'hero' }, poster(e, true), h('div', { class: 'text' },
+    h('div', { class: 'hero', style: m?.big && `--art:url("${m.big}")` }, poster(e, true), h('div', { class: 'text' },
       name,
       h('p', { class: 'meta' }, details(m) || 'No details yet'),
       m?.ro && normalize(m.ro) !== normalize(e.title) ? h('p', { class: 'meta' }, m.ro) : null,
