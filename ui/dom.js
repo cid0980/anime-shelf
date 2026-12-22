@@ -100,6 +100,7 @@ let sheetOpen = false, sheetCleanup = null;
 function hideSheet() {
   sheetOpen = false;
   $('#sheet').hidden = true;
+  $('#sheet').classList.remove('still');
   document.body.classList.remove('locked');
   $('#panel').replaceChildren();
   sheetCleanup?.();

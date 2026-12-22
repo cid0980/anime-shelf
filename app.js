@@ -18,6 +18,7 @@ import { startSync, onSyncChange } from './views/sync.js';
 window.started = true; // boot.js offers a repair when this is never reached
 
 const VIEWS = ['shelf', 'seasons', 'more'];
+const ORDER = ['shelf', 'seasons', 'more']; // as on the bar, for the direction of the slide
 const TITLES = { shelf: 'Anime Shelf', seasons: 'New seasons', more: 'More' };
 let tab = 'shelf';
 let ready = false; // the list has been read from the phone. Until then it must not look empty.
@@ -70,6 +71,7 @@ function offerJoin() {
 }
 
 function show(next) {
+  document.documentElement.dataset.dir = ORDER.indexOf(next) < ORDER.indexOf(tab) ? 'back' : 'ahead';
   tab = next;
   const paint = () => {
     for (const v of VIEWS) $('#view-' + v).hidden = v !== tab;
@@ -160,8 +162,16 @@ function backToPlace() {
   if (at > 0) go();
 }
 
+// A few sakura petals fall past her window.
+function petals() {
+  const at = [[48, 7, 0], [57, 9, 2.6], [66, 6.5, 1.1], [75, 8, 4.4], [84, 10, 3.2], [62, 11, 6]];
+  $('header.top').append(h('div', { class: 'petals', 'aria-hidden': 'true' },
+    at.map(([x, time, delay]) => h('i', { style: `--x:${x}%;--t:${time}s;--d:${delay}s` }))));
+}
+
 async function start() {
   applyTheme();
+  petals();
   for (const b of document.querySelectorAll('.nav button')) {
     b.prepend(b.dataset.tab === 'mahiru' ? h('img', { class: 'face', src: 'art/face.webp', alt: '' }) : icon(b.dataset.tab));
     b.addEventListener('click', () => go(b.dataset.tab));

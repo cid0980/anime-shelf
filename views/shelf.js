@@ -17,7 +17,7 @@ export function row(e, { showStatus = true } = {}) {
   const grid = prefs.layout === 'grid', cover = poster(e, grid);
   if (grid && e.n) cover.append(h('em', { class: 'num' }, '#' + e.n)); // the number sits on the cover
   return h('li', { class: 'item', 'data-id': e.id },
-    h('button', { class: 'row', onclick: () => openDetail(e.id) },
+    h('button', { class: 'row', onclick: ev => openFrom(ev.currentTarget, e.id) },
       cover,
       h('span', { class: 'text' },
         h('span', { class: 'title' }, e.title),
@@ -26,6 +26,26 @@ export function row(e, { showStatus = true } = {}) {
       h('span', { class: 'side' },
         e.score ? h('span', { class: 'score' }, icon('star'), String(e.score)) : null,
         showStatus && e.status !== 'watched' ? h('span', { class: 'tag ' + e.status }, e.status === 'planned' ? 'Planned' : STATUS[e.status]) : null)));
+}
+
+// The cover that was tapped grows into the one on the sheet.
+function openFrom(row, id) {
+  const from = row.querySelector('.poster');
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return openDetail(id);
+  const root = document.documentElement, small = from.querySelector('img.in')?.src;
+  let to = null;
+  root.classList.add('morphing');
+  from.style.viewTransitionName = 'cover';
+  const change = document.startViewTransition(() => {
+    from.style.viewTransitionName = '';
+    openDetail(id);
+    $('#sheet').classList.add('still');
+    to = $('#panel .hero .poster');
+    if (to) to.style.viewTransitionName = 'cover';
+    if (to && small) to.style.background = `url("${small}") center/cover`; // until the sharp one has loaded
+  });
+  change.ready.catch(() => {});
+  change.finished.finally(() => { root.classList.remove('morphing'); if (to) to.style.viewTransitionName = ''; });
 }
 
 function sortSheet() {
