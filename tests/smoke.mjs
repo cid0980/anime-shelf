@@ -147,7 +147,11 @@ await shot('08-posters');
 await button('Show as a list').click();
 
 // New seasons: only real sequels that aren't marked. Marking one keeps the count.
+const seasonsNav = page.locator('.nav [data-tab="seasons"]');
+await page.waitForFunction(() => document.querySelector('.nav [data-tab="seasons"]').classList.contains('new')); // something new is out
 await tab('Seasons');
+await page.waitForFunction(() => !document.querySelector('.nav [data-tab="seasons"]').classList.contains('new'));
+assert.equal(await seasonsNav.getAttribute('aria-current'), '');
 const season = page.locator('#view-seasons .item');
 await season.filter({ hasText: 'Steins;Gate Next' }).waitFor();
 await season.filter({ hasText: 'Frieren Season 2' }).waitFor();

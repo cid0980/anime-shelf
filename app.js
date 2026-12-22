@@ -5,6 +5,7 @@ import * as store from './lib/store.js';
 import * as keep from './lib/keep.js';
 import * as posters from './lib/posters.js';
 import * as stories from './lib/stories.js';
+import { newSeasons } from './lib/shelf.js';
 import { renderShelf, renderProgress, shelfActions } from './views/shelf.js';
 import { openSearch, setupSearch, refreshSearch } from './views/search.js';
 import { renderSeasons, seasonsChanged } from './views/seasons.js';
@@ -55,10 +56,19 @@ function render() {
   if (tab === 'seasons') seasonsChanged();
 }
 let frame = 0;
-const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); refreshChat(); }); };
+const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); refreshChat(); seasonsDot(); }); };
 // New entries get their seasons and films looked up a little later, also while a long list is still being matched.
 let soon = 0;
 const learnSoon = () => { soon ||= setTimeout(() => { soon = 0; stories.start(); }, 4000); };
+
+// A dot on Seasons: something is out that hasn't been looked at there yet.
+async function seasonsDot() {
+  const hidden = new Set((await store.getMeta('hiddenSeasons')) || []);
+  const out = newSeasons(store.all(), hidden).filter(x => x.part.s !== 'NOT_YET_RELEASED').map(x => x.part.id);
+  if (tab === 'seasons') setPref('seenSeasons', out);
+  const seen = new Set(prefs.seenSeasons);
+  $('.nav [data-tab="seasons"]').classList.toggle('new', out.some(id => !seen.has(id)));
+}
 
 // When matching has finished, parts saved apart are brought up: once for each, without waiting to be found.
 function offerJoin() {
@@ -78,6 +88,7 @@ function show(next) {
     for (const x of document.querySelectorAll('.nav button')) x.toggleAttribute('aria-current', x.dataset.tab === tab);
     render();
     if (tab === 'seasons' && ready) renderSeasons();
+    if (ready) seasonsDot();
     scrollTo(0, 0);
   };
   if (document.startViewTransition) document.startViewTransition(paint).ready.catch(() => {}); // skipped transitions are fine
@@ -208,7 +219,7 @@ async function start() {
   });
   stories.onProgress(s => {
     seasonsChanged();
-    if (!s.running) offerJoin();
+    if (!s.running) { seasonsDot(); offerJoin(); }
   });
   document.addEventListener('actions', render);
   onSyncChange(() => {
@@ -218,6 +229,7 @@ async function start() {
   startSync();
   render();
   backToPlace();
+  seasonsDot();
   takeShared();
   navigator.storage?.persist?.().catch(() => {});
   if (!prefs.postersPaused) posters.start();

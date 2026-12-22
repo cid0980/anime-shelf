@@ -155,7 +155,8 @@ button.row:active{background:var(--soft)}
 .center{display:flex;margin:12px auto}
 
 .nav{position:fixed;left:10px;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:8;display:flex;justify-content:center;align-items:flex-end;max-width:540px;margin:0 auto;padding:7px 6px 6px;border:1px solid var(--line);border-radius:28px;background:var(--surface);box-shadow:0 10px 30px rgba(0,0,0,.3)}
-.nav button{display:flex;flex:1;flex-direction:column;align-items:center;gap:2px;max-width:140px;color:var(--muted);font-size:11.5px;font-weight:700;transition:transform .12s}
+.nav button.new:after{content:"";position:absolute;top:1px;left:calc(50% + 9px);width:10px;height:10px;border:2px solid var(--surface);border-radius:50%;background:#ff7d87}
+.nav button{position:relative;display:flex;flex:1;flex-direction:column;align-items:center;gap:2px;max-width:140px;color:var(--muted);font-size:11.5px;font-weight:700;transition:transform .12s}
 .nav button:active{transform:scale(.9)}
 .nav svg{width:56px;height:30px;padding:4px 17px;border-radius:999px;transition:background .15s}
 .nav button[aria-current]{color:var(--text);font-weight:800}
