@@ -183,7 +183,23 @@ test('everyday sentences are requests, not titles', () => {
   const asked = (text, want) => assert.deepEqual(understand(text), want, text);
   for (const text of ['what have i dropped', 'What did I drop?', 'which ones have i dropped']) asked(text, { intent: 'list', status: 'dropped' });
   for (const text of ['what do i plan to watch', 'what’s left to watch', 'what did i plan to watch?']) asked(text, { intent: 'list', status: 'planned' });
-  for (const text of ['my favourites', 'which did i rate 10?', 'what did i rate highest']) asked(text, { intent: 'list', top: true });
+  for (const text of ['my favourites', 'what did i rate highest']) asked(text, { intent: 'list', top: true });
+  for (const text of ['which did i rate 10?', 'what did i give a 10', 'show my anime rated 10']) asked(text, { intent: 'scored', score: 10 });
+  asked('which anime did i give 7', { intent: 'scored', score: 7 });
+  for (const text of ['how many episodes have i watched', 'how much time have i spent watching anime', 'how many hours of anime have i watched in total', 'my stats']) asked(text, { intent: 'stats', about: 'time' });
+  asked('what is my favorite genre?', { intent: 'stats', about: 'genre' });
+  asked('what is my average score', { intent: 'stats', about: 'score' });
+  for (const text of ['what is my longest anime', 'which anime has the most episodes']) asked(text, { intent: 'longest' });
+  asked('what is the oldest anime on my list', { intent: 'oldest' });
+  for (const text of ['which anime are airing now?', 'what is airing', 'is anything airing right now']) asked(text, { intent: 'airing' });
+  asked('how many romance anime have i watched', { intent: 'find', what: 'romance', genre: true });
+  asked('do i have any horror anime', { intent: 'find', what: 'horror', genre: true });
+  for (const text of ['recommend me a romance anime', 'suggest some romance', 'romance anime suggestions']) asked(text, { intent: 'suggest', genre: 'romance' });
+  asked('suggest something funny', { intent: 'suggest', genre: 'comedy' });
+  asked('how many episodes does Re:Zero have?', { intent: 'length', name: 're:zero' });
+  asked('how many episodes is one piece', { intent: 'length', name: 'one piece' });
+  asked('how many movies have i watched', { intent: 'films' });
+  assert.equal(understand('did i watch horror stories').intent, 'check'); // a name that only begins like a kind
   for (const text of ['any gaps in my numbers?', 'is any number missing', 'fix my number gaps']) asked(text, { intent: 'renumber' });
   asked('what did i watch yesterday?', { intent: 'day', day: 'yesterday' });
   asked('remove Naruto from my list', { intent: 'remove', name: 'naruto' });

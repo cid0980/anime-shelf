@@ -7,7 +7,8 @@ import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { normalize, plain, slim, pickMatch, tight, writtenAs } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, partNamed, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, findOnShelf, newSeasons, sorted, spelledOut, STATUS, tidyPlan } from '../lib/shelf.js';
-import { suggest } from '../lib/suggest.js';
+import { seedsOf, suggest } from '../lib/suggest.js';
+import { episodesOf, lengthOf, totals } from '../lib/stats.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
 import * as stories from '../lib/stories.js';
@@ -508,12 +509,67 @@ async function released(name) {
   return say(out.length ? 'face-yes' : 'face-maybe', out.length ? `There’s more of “${e.title}” that you haven’t marked:` : `Nothing new of “${e.title}” is out yet, but this is coming:`, (out.length ? out : fresh).slice(0, 4).map(partCard));
 }
 
+// ---- questions about all of it
+
+const andList = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
+const GENRE_WORDS = { 'sci fi': 'sci-fi', 'mahou shoujo': 'magical girl' };
+const genreWord = g => GENRE_WORDS[g] || g;
+const hasGenre = (genres, wanted) => !!genres?.some(g => normalize(g) === wanted);
+
+/** Episodes, hours, genres and scores, worked out as on More. */
+function stats(about) {
+  const t = totals(store.all());
+  if (!t.watched) return say('face', 'You haven’t marked anything as watched yet.');
+  const genres = t.genres.length ? `You watch ${andList(t.genres.slice(0, 3).map(g => g[0].toLowerCase()))} the most.` : null;
+  if (about === 'genre') return say('face', genres || 'I don’t know your genres yet.', toPage('See more', 'more'));
+  if (about === 'score') return say('face', t.average ? `Your average score is ${t.average.toFixed(1)} out of 10.` : 'You haven’t given any scores yet. Open one and tap its score.');
+  return say('face', `About ${t.episodes.toLocaleString()} episodes: roughly ${Math.round(t.hours).toLocaleString()} hours, or ${Math.round(t.hours / 24)} days of anime.`, genres, toPage('See more', 'more'));
+}
+
+function longest() {
+  const list = store.all().filter(e => e.status === 'watched').map(e => [e, lengthOf(e).episodes || episodesOf(e)]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+  if (!list.length) return say('face', 'I don’t know how long any of yours are yet.');
+  const [[e, n], ...rest] = list;
+  return say('face-yes', `“${e.title}” is the longest, with about ${n.toLocaleString()} episodes.`, cover(e),
+    rest.length ? `Next come ${andList(rest.slice(0, 3).map(([x, m]) => `${x.title} (${m.toLocaleString()})`))}.` : null);
+}
+
+function oldest() {
+  const [e] = store.all().filter(x => x.status === 'watched' && x.match?.year).sort((a, b) => a.match.year - b.match.year);
+  return e ? say('face-yes', `The oldest one you’ve watched is “${e.title}”, from ${e.match.year}.`, cover(e)) : say('face', 'I don’t know the years of yours yet.');
+}
+
+function scoredList(score) {
+  const list = sorted(store.all().filter(e => e.score === score), 'new');
+  return list.length ? page(list, `${list.length} you scored ${score}:`) : say('face', `You haven’t given ${score === 8 ? 'an' : 'a'} ${score} to anything yet.`);
+}
+
+async function airing() {
+  const list = (await newOnes()).filter(x => x.part.s === 'RELEASING');
+  if (!list.length) return say('face', 'Nothing more in your stories is airing just now, as far as I know.');
+  return say('face-yes', list.length === 1 ? 'One is airing now in a story you know:' : `${list.length} are airing now in stories you know:`,
+    list.slice(0, 5).map(partCard), toPage('Open Seasons', 'seasons'));
+}
+
+/** "How many episodes is Re:Zero?" */
+function howLong(name) {
+  const have = lookUp(name, store.all());
+  const e = ['exact', 'covered', 'partial'].includes(have.kind) && have.entries.length === 1 ? have.entries[0] : null;
+  const count = (title, n, more) => say('face-yes', `“${title}” has ${n.toLocaleString()} episodes${more}.`, cover(e));
+  const p = e && partNamed(e, name); // one season or film of it was asked about
+  if (p) return p.e || p.a ? count(p.t, p.e || p.a, p.e ? '' : ' so far') : check(name);
+  const long = e && withoutSeason(name) === name && lengthOf(e);
+  if (!long?.episodes) return check(name);
+  return count(e.title, long.episodes, `${long.airing ? ' so far' : ''}${long.seasons > 1 ? ', across its seasons' : ''}`);
+}
+
 /** By genre if the word is one, else by the words in the names. */
-function find(what) {
+function find(what, isGenre) {
   const all = store.all();
   const genre = normalize({ romantic: 'romance', funny: 'comedy', scifi: 'sci fi' }[what] || what);
   const of = all.filter(e => e.match?.genres?.some(g => normalize(g) === genre));
-  if (of.length) return page(sorted(of, 'new'), `${of.length} of your anime are ${what}:`);
+  if (of.length) return page(sorted(of, 'new'), `${of.length} of your anime are ${genreWord(what)}:`);
+  if (isGenre) return say('face-maybe', `I don’t see any ${genreWord(what)} anime on your list.`);
   const { hits, close } = findOnShelf(what, all);
   if (hits.length && !close) return page(hits, hits.length === 1 ? 'I found this one:' : `${hits.length} with “${what}” in the name:`);
   return say('face-maybe', `I don’t find “${what}” in any name on your list.`);
@@ -535,8 +591,8 @@ async function pick() {
 
 let ideas = []; // what is left of the last suggestions
 
-/** `like`: a title to find more of. Without it, from everything on the list. */
-async function suggestions(like) {
+/** `like`: a title to find more of; `genre`: that kind only. Without them, from everything on the list. */
+async function suggestions(like, genre) {
   const wait = typing();
   let seeds;
   try {
@@ -551,19 +607,21 @@ async function suggestions(like) {
       seeds = [e];
       like = e.title;
     }
+    if (genre) seeds = seedsOf(store.all().filter(e => hasGenre(e.match?.genres, genre)));
     ideas = await within(suggest(store.all(), seeds), 15000);
+    if (genre) ideas = ideas.filter(x => hasGenre(x.media.genres, genre));
   } catch {
     return say('face-no', 'I can’t reach AniList just now. Please ask me again in a little while.');
   } finally { wait.remove(); }
-  if (!ideas.length) return say('face-maybe', like ? `I don’t know another like “${like}” that you haven’t seen.` : 'I couldn’t think of anything new just now. Ask me again later?');
-  return showIdeas(like);
+  if (!ideas.length) return say('face-maybe', like ? `I don’t know another like “${like}” that you haven’t seen.` : `I couldn’t think of anything new${genre ? ` in ${genreWord(genre)}` : ''} just now. Ask me again later?`);
+  return showIdeas(like, genre);
 }
 
-function showIdeas(like) {
+function showIdeas(like, genre) {
   const three = ideas.splice(0, 3);
-  return say('face-yes', like ? `If you liked “${like}”, you might like these:` : 'You haven’t seen these, and I think you’d like them:',
+  return say('face-yes', like ? `If you liked “${like}”, you might like these:` : genre ? `Some ${genreWord(genre)} you haven’t seen, that I think you’d like:` : 'You haven’t seen these, and I think you’d like them:',
     three.map(({ media, from }) => mediaCard(like ? media : { ...media, why: `Because you watched ${from.title}` }, true)),
-    ideas.length ? options(['Show me more', () => showIdeas(like)]) : null);
+    ideas.length ? options(['Show me more', () => showIdeas(like, genre)]) : null);
 }
 
 async function seasons() {
@@ -728,11 +786,17 @@ async function handle(text) {
   if (intent === 'year') return fromYear(asked.year);
   if (intent === 'out') return name || lastName ? released(name || lastName) : say('face', 'Which anime do you mean?');
   if (intent === 'wipe') return say('face', 'I won’t wipe your list from a message, so nothing is lost by a slip. To take one off, open it and press Remove.');
-  if (intent === 'find') return find(asked.what);
+  if (intent === 'find') return find(asked.what, asked.genre);
+  if (intent === 'stats') return stats(asked.about);
+  if (intent === 'longest') return longest();
+  if (intent === 'oldest') return oldest();
+  if (intent === 'scored') return scoredList(asked.score);
+  if (intent === 'airing') return airing();
+  if (intent === 'length') return howLong(asked.name);
   if (intent === 'last') return latest();
   if (intent === 'day') return onDay(asked.day);
   if (intent === 'pick') return pick();
-  if (intent === 'suggest') return suggestions(name);
+  if (intent === 'suggest') return suggestions(name, asked.genre);
   if (intent === 'seasons') return seasons();
   if (intent === 'duplicates') return duplicates();
   if (intent === 'renumber') return renumber();
