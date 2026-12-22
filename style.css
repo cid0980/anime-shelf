@@ -37,6 +37,8 @@ h3{margin:20px 0 6px;color:var(--muted);font-size:13px;font-weight:600}
 .item{content-visibility:auto;contain-intrinsic-size:auto 88px;min-width:0}
 .section{position:sticky;top:52px;z-index:3;padding:14px 18px 4px;background:var(--bg);color:var(--muted);font-size:12px;font-weight:600}
 .row{display:flex;align-items:center;gap:14px;width:100%;padding:8px 16px;text-align:left;transition:background .12s}
+.row.tappable{cursor:pointer}
+.row.tappable:active{background:var(--soft)}
 button.row:active{background:var(--soft)}
 .poster{position:relative;display:grid;place-items:center;flex:none;width:48px;height:68px;overflow:hidden;border-radius:8px;background:hsl(var(--hue) 22% 46%);color:#fff}
 .poster b{font-size:14px;font-weight:600;opacity:.8}

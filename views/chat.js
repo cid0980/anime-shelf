@@ -61,6 +61,12 @@ function ask(text, run) {
 const options = (...list) => h('div', { class: 'replies' }, list.map(([text, run]) =>
   h('button', { type: 'button', class: 'reply', onclick: () => ask(text, () => { pending = null; return run(); }) }, text)));
 
+// Somewhere else in the app: her page closes and that tab opens.
+const toPage = (text, tab) => h('div', { class: 'replies' }, h('button', { type: 'button', class: 'reply', onclick: () => {
+  addEventListener('popstate', () => document.querySelector(`.nav [data-tab="${tab}"]`).click(), { once: true });
+  popLayer();
+} }, text));
+
 // ---- covers
 
 const caption = (title, ...lines) => h('span', { class: 'text' }, h('span', { class: 'title' }, title), lines.filter(Boolean).map(l => h('span', { class: 'meta' }, l)));
@@ -321,7 +327,8 @@ function count() {
   const planned = list.filter(e => e.status === 'planned').length;
   return say('face', `You’ve watched ${watched} anime so far.`,
     planned ? `${planned} more ${planned === 1 ? 'is' : 'are'} waiting on your plan-to-watch list.` : null,
-    watched >= 100 ? 'That’s a lot of stories. Please remember to sleep, okay?' : null);
+    watched >= 100 ? 'That’s a lot of stories. Please remember to sleep, okay?' : null,
+    planned ? options(['Show plan to watch', () => listed({ status: 'planned' })]) : null);
 }
 
 function latest() {
@@ -350,7 +357,7 @@ async function seasons() {
   const list = await newOnes();
   if (!list.length) return say('face', 'Nothing new just now. I’ll keep an eye out for you.');
   return say('face-yes', list.length === 1 ? 'There’s one new thing in what you’ve watched.' : `There are ${list.length} new things in what you’ve watched.`,
-    list.slice(0, 3).map(partCard), list.length > 3 ? 'The rest are on the Seasons page.' : null);
+    list.slice(0, 3).map(partCard), toPage(list.length > 3 ? `See all ${list.length} in Seasons` : 'Open Seasons', 'seasons'));
 }
 
 // ---- parts of the list

@@ -26,7 +26,9 @@ function row({ from, part: p }) {
     toast('Hidden', async () => { hidden.delete(p.id); render(); await store.setMeta('hiddenSeasons', [...hidden]); });
   };
   const quick = (text, label, onclick, extra = '') => h('button', { class: 'text-btn ' + extra, 'aria-label': label, onclick }, text);
-  return h('li', { class: 'item', 'data-media': p.id }, h('div', { class: 'row top' },
+  // Anywhere on the row opens the anime it belongs to; the buttons keep their own jobs.
+  const open = ev => { if (!ev.target.closest('button')) openDetail(from.id); };
+  return h('li', { class: 'item', 'data-media': p.id }, h('div', { class: 'row top tappable', onclick: open },
     poster({ title: p.t, match: { cover: p.c } }),
     h('span', { class: 'text' },
       h('span', { class: 'title' }, p.t),
