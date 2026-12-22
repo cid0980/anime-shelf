@@ -15,7 +15,7 @@ export function openImport(prefill = '') {
   let plan = null, timer = 0;
 
   function preview() {
-    plan = planImport(box.value, store.all());
+    plan = planImport(box.value, store.all(), store.everything().filter(e => e.deleted));
     // Seasons and films of what is there already are only marked when the list is of things watched.
     if (status !== 'watched') plan = { ...plan, already: plan.already + plan.marks.length, marks: [] };
     const { parsed, fresh, repeated, already, marks } = plan;
@@ -24,6 +24,7 @@ export function openImport(prefill = '') {
       h('p', null, h('strong', null, `${fresh.length} to add`),
         numbers.length ? ` · numbers ${Math.min(...numbers)} to ${Math.max(...numbers)}` : '',
         already ? ` · ${already} already on your shelf` : ''),
+      fresh.length ? h('p', { class: 'note' }, `New: ${fresh.slice(0, 20).map(x => x.title).join(', ')}${fresh.length > 20 ? ` and ${fresh.length - 20} more` : ''}`) : '',
       marks.length ? h('p', { class: 'note' }, `Marked under anime you have, so your count stays the same: ${marks.slice(0, 4).map(m => m.part.t).join(', ')}${marks.length > 4 ? ` and ${marks.length - 4} more` : ''}`) : '',
       repeated.length ? h('p', { class: 'note' }, `Written twice (both are added, check them later under More): ${repeated.slice(0, 5).map(x => (x.n ? x.n + ') ' : '') + x.title).join(', ')}${repeated.length > 5 ? ` and ${repeated.length - 5} more` : ''}`) : '',
     ] : []));

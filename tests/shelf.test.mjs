@@ -96,6 +96,10 @@ test('a season or film of something watched is not a new anime when a list is im
     { id: 9, t: 'Naruto Next', s: 'NOT_YET_RELEASED' },
   ] };
   const plan = planImport('1) Naruto Shippuden\n2) Naruto Next', [naruto]);
+  // A film joined into its series is still there under the name it was written with.
+  const gone = [{ title: 'Road to Ninja (2012)', deleted: true, match: { id: naruto.match.id } }, { title: 'Removed one', deleted: true, match: { id: -1 } }];
+  const again = planImport('Road to Ninja (2012)\nRemoved one', [naruto], gone);
+  assert.deepEqual([again.already, again.fresh.map(x => x.title)], [1, ['Removed one']]);
   assert.equal(plan.already, 1);
   assert.deepEqual(plan.fresh.map(x => x.title), ['Naruto Next']);
   // Only planned to watch, so none of it is there yet.
