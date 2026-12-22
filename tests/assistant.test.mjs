@@ -169,3 +169,12 @@ test('numbers are put in order, changing as few as possible', () => {
   for (const said of ['fix my numbers', 'Fix the numbers', 'can you renumber them', 'no empty numbers']) assert.equal(understand(said).intent, 'renumber', said);
   assert.equal(understand('fix my list').intent, 'join');
 });
+
+test('a name saved cut short is known without a poster or internet', () => {
+  const list = [{ id: 'h', title: 'the wrong way to use healing', n: 330, status: 'watched', match: null }];
+  const got = lookUp('The Wrong Way to Use Healing Magic', list);
+  assert.equal(got.kind, 'exact');
+  assert.equal(got.entries[0].id, 'h');
+  assert.notEqual(lookUp('The Wrong Way to Use Healing Magic Season 2', list).kind, 'exact');
+  assert.notEqual(lookUp('the wrong way', list).kind, 'exact');
+});
