@@ -36,7 +36,7 @@ await page.goBack();
 await page.locator('.nav').getByRole('button', { name: 'More', exact: true }).click();
 await page.getByRole('button', { name: /Sync across phones/ }).click();
 await page.waitForFunction(() => document.querySelector('#panel .btn.primary')?.disabled === false);
-const [popup] = await Promise.all([page.waitForEvent('popup'), page.getByRole('button', { name: 'Sign in with Google' }).click()]);
+const [popup] = await Promise.all([page.waitForEvent('popup'), page.locator('#panel').getByRole('button', { name: 'Sign in with Google', exact: true }).click()]);
 await popup.waitForURL(/accounts\.google\.com/);
 await popup.close();
 assert.deepEqual(await violations(), []);

@@ -68,7 +68,6 @@ export function openSync() {
     error = '';
     try {
       await cloud.signIn(); // the first thing after the tap, or the browser blocks the window
-      toast('Signed in');
     } catch (err) {
       if (['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(err.code)) return;
       error = err.code === 'auth/popup-blocked' ? 'The browser blocked the sign-in window. Allow pop-ups and tap again.'
