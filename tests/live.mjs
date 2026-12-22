@@ -16,7 +16,8 @@ const page = await context.newPage();
 page.setDefaultTimeout(45000);
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
-const violations = () => page.evaluate(() => globalThis.__violations);
+// Google's sign-in script sometimes tries to send its own log request, which the app rightly blocks.
+const violations = async () => (await page.evaluate(() => globalThis.__violations)).filter(v => !v.includes('apis.google.com/js/gen_204'));
 
 await page.goto(url);
 await page.getByRole('heading', { name: 'Start your shelf' }).waitFor();
