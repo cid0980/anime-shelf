@@ -394,7 +394,7 @@ async function addByName(name, status) {
   if (!top) {
     const asTyped = () => say('face-yes', 'Done, I wrote it down just as you typed it.', cover(addEntry(name, status)));
     pending = { yes: asTyped, no: () => say('face', 'All right.') };
-    return say('face-maybe', 'I couldn’t find it online. Shall I write the name down as you typed it?', options(['Yes, add it', asTyped]));
+    return say('face-maybe', `${navigator.onLine ? 'I couldn’t find it online' : 'You’re offline, so I can’t look it up'}. Shall I write the name down as you typed it?`, options(['Yes, add it', asTyped]));
   }
   if (sameName(name, top)) return add(top, status);
   pending = { yes: () => add(top, status), no: () => others(media.filter(m => m !== top)) };

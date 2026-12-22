@@ -80,8 +80,12 @@ function offerJoin() {
   joinSheet();
 }
 
+let left = null; // where the shelf was when another tab was opened, and how it was arranged
+const arranged = () => [prefs.layout, prefs.filter, prefs.sort].join();
+
 function show(next) {
   document.documentElement.dataset.dir = ORDER.indexOf(next) < ORDER.indexOf(tab) ? 'back' : 'ahead';
+  if (tab === 'shelf' && next !== 'shelf') left = { at: scrollY, as: arranged() };
   tab = next;
   const paint = () => {
     for (const v of VIEWS) $('#view-' + v).hidden = v !== tab;
@@ -91,6 +95,7 @@ function show(next) {
     if (tab === 'seasons' && ready) renderSeasons();
     if (ready) seasonsDot();
     scrollTo(0, 0);
+    if (next === 'shelf' && left?.as === arranged()) scrollBack(left.at);
   };
   if (document.startViewTransition) document.startViewTransition(paint).ready.catch(() => {}); // skipped transitions are fine
   else paint();
@@ -107,14 +112,20 @@ function go(next) {
 }
 
 // "Share" from Keep or a browser opens the app with the text: a list is offered for import, a name is searched.
+// A browser sends a page's address as the text, so its name is in the title: "Frieren (…) · AniList".
+const LINK = /https?:\/\/\S+/g;
+const SITE = /\s+[·|–—-]\s+(anilist|myanimelist|crunchyroll|wikipedia|imdb|youtube|netflix|anime-planet)\b.*$/i;
 function takeShared() {
   const params = new URLSearchParams(location.search);
   if (!params.size) return;
-  const text = (params.get('text') || params.get('title') || '').trim();
+  const sent = (params.get('text') || '').replace(LINK, ' ').replace(/[^\S\n]+/g, ' ').trim();
+  const text = sent || (params.get('title') || '').replace(SITE, '').replace(/^watch\s+|\s*\([^()]*\)/gi, '').trim();
+  const linked = (params.get('text') || '').match(LINK);
   history.replaceState(null, '', location.pathname);
   if (params.has('ask')) openChat(text);
   else if (text.includes('\n')) openImport(text);
-  else if (params.has('add') || (text && !/^https?:\/\//.test(text))) openSearch(text);
+  else if (params.has('add') || text) openSearch(text);
+  else if (linked) { openSearch(); toast('That link came without a name. Type it here.'); }
 }
 
 // Kept for More, so that a screenshot tells what happened.
@@ -166,6 +177,9 @@ function keepUpToDate() {
 function backToPlace() {
   const at = Number(sessionStorage.getItem('at'));
   sessionStorage.removeItem('at');
+  scrollBack(at);
+}
+function scrollBack(at) {
   let frames = 90; // the rows arrive in slices
   const go = () => {
     if (document.documentElement.scrollHeight >= at + innerHeight || !frames--) scrollTo(0, at);

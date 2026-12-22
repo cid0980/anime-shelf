@@ -183,7 +183,7 @@ function renderOnline() {
   if (number && !online.stories.length && !online.error) return box.replaceChildren();
   // With AniList's answer and the list's own "Yes!" both there, adding the words as typed would only make a double.
   const { hits, close } = findOnShelf(q, store.all());
-  const listed = !close && online.stories.length > 0 && hits.some(e => e.status === 'watched');
+  const listed = !close && !!(online.stories.length || online.error) && hits.some(e => e.status === 'watched');
   box.replaceChildren(h('h3', null, 'Online'),
     online.error ? h('p', { class: 'note' }, online.error) : online.stories.length ? '' : h('p', { class: 'note' }, 'No anime found by that name.'),
     ...oneEach(online.stories || []).map(storyRow),
