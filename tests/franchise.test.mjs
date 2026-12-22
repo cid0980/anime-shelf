@@ -128,3 +128,12 @@ test('without the first season on the list, the series names the entry, not a fi
   assert.deepEqual(keep.also, [3]);
   assert.deepEqual(gone.map(e => e.match.id), [3]);
 });
+
+test('a season that is out names the anime, not an announced one; a full web series counts as a season', () => {
+  const season1 = { id: 1, f: 'ONA', s: 'FINISHED', y: 2026, e: 12, d: 24 };
+  const part2 = { id: 2, f: 'TV', s: 'NOT_YET_RELEASED', y: 2027, e: 12, d: 24 };
+  assert.equal(mainOf([part2, season1]).id, 1);
+  assert.equal(mainOf([{ ...part2, s: 'FINISHED' }, season1]).id, 1);
+  const promo = { id: 3, f: 'ONA', s: 'FINISHED', y: 2019, e: 3, d: 2 };
+  assert.equal(mainOf([promo, { id: 4, f: 'TV', s: 'FINISHED', y: 2020, e: 12, d: 24 }]).id, 4);
+});
