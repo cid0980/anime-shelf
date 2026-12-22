@@ -47,8 +47,7 @@ function finderLine() {
       h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', false); posters.start(); } }, 'Resume'));
   }
   if (s.running && s.total > 1) {
-    const minutes = Math.ceil((s.total - s.done) / 22);
-    return h('div', { class: 'progress' }, h('span', null, `Finding posters · ${s.done} of ${s.total}` + (minutes > 1 ? ` · about ${minutes} min` : '')),
+    return h('div', { class: 'progress' }, h('span', null, `Finding posters · ${s.done} of ${s.total}` + (s.minutes > 1 ? ` · about ${s.minutes} min` : '')),
       h('button', { class: 'text-btn', onclick: () => { setPref('postersPaused', true); posters.stop(); } }, 'Pause'),
       h('i', { style: `width:${Math.round((s.done / s.total) * 100)}%` }));
   }

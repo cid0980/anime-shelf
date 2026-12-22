@@ -67,7 +67,8 @@ export async function standIn(context) {
     const { query, variables } = route.request().postDataJSON();
     const none = v => /nothing/i.test(v);
     const data = {};
-    if (query.includes('id_in')) data.Page = { media: variables.ids.map(id => ({ id, relations: { edges: relationsOf(id) } })) };
+    if (variables.p) data.Page = { media: [] }; // the most watched anime
+    else if (query.includes('id_in')) data.Page = { media: variables.ids.map(id => ({ id, relations: { edges: relationsOf(id) } })) };
     else if (query.includes('a0:')) Object.entries(variables).forEach(([k, v]) => { data['a' + k.slice(1)] = { media: none(v) ? [] : [fake(v)] }; });
     else {
       const name = TYPOS[variables.s.toLowerCase()] || variables.s;

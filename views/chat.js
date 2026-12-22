@@ -7,9 +7,10 @@ import { normalize, plain, slim, pickMatch } from '../lib/parse.js';
 import { greeting, isRequest, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { duplicateGroups, newSeasons, sorted, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
+import * as posters from '../lib/posters.js';
 import { openDetail } from './detail.js';
 import { openImport } from './importer.js';
-import { joinSheet, waiting } from './join.js';
+import { joinNow, joinSheet, waiting } from './join.js';
 import { duplicatesSheet } from './more.js';
 import { addEntry, addPart, onShelf, openPreview } from './search.js';
 
@@ -443,6 +444,24 @@ function duplicates() {
       parts.length ? h('button', { type: 'button', class: 'reply', onclick: () => joinSheet() }, 'Join the parts') : null));
 }
 
+/** "Join naruto movies": the parts saved apart, with a button that makes each story one anime. */
+function joining(name) {
+  const words = normalize(name).split(' ').filter(Boolean);
+  const about = g => words.every(w => g.some(e => normalize([e.title, e.match?.en, e.match?.ro].join(' ')).includes(w)));
+  const groups = waiting().filter(g => !words.length || about(g));
+  const unread = posters.status().waiting;
+  const still = unread ? `I’m still looking up ${unread} of your titles, and only those found can be joined. Ask me again after that.` : null;
+  if (!groups.length) return say('face', words.length ? 'I don’t find parts of that saved apart.' : 'I don’t find anything saved apart.', still);
+  const join = () => {
+    const fewer = joinNow(groups);
+    say('face-yes', `Done. ${fewer === 1 ? 'One entry' : `${fewer} entries`} joined into ${groups.length === 1 ? 'its anime' : 'their anime'}.`);
+  };
+  const buttons = options([groups.length === 1 ? 'Join them' : `Join all ${groups.length}`, join]);
+  buttons.append(h('button', { type: 'button', class: 'reply', onclick: () => joinSheet() }, 'Check one by one'));
+  return say('face-maybe', groups.length === 1 ? 'These are one anime, saved apart:' : `${groups.length} anime are saved in parts:`,
+    ...groups.slice(0, 5).map(g => rows(g)), groups.length > 5 ? `…and ${groups.length - 5} more.` : null, still, buttons);
+}
+
 const EXAMPLES = [['How many have I watched?', count], ['What did I watch last?', latest], ['Pick one for me', pick], ['Any new seasons?', seasons], ['Any duplicates?', duplicates]];
 const help = () => say('face', 'Ask me in your own words. A name is enough, or “did I watch Frieren?”, “what is 12?”, “list 10 to 50”, “any duplicates?”, or “add Frieren to my list”.', options(...EXAMPLES));
 
@@ -468,6 +487,7 @@ async function handle(text) {
   if (intent === 'pick') return pick();
   if (intent === 'seasons') return seasons();
   if (intent === 'duplicates') return duplicates();
+  if (intent === 'join') return joining(name);
   if (intent === 'list') return listed(asked);
   if (intent === 'number') return atNumber(asked.n);
   if (intent === 'more') return nextPage ? nextPage() : say('face', 'There’s nothing more to show just now.');

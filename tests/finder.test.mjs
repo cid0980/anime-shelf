@@ -1,0 +1,25 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findMatches } from '../lib/finder.js';
+
+const anime = (id, english, extra = {}) => ({ id, title: { english, romaji: english }, synonyms: [], format: 'TV', popularity: 1000 - id, ...extra });
+
+test('a long list is settled from the popular anime first, and only the rest is searched', async () => {
+  const titles = [...Array(90)].map((_, i) => `Story Number ${i + 1}`);
+  const items = [...titles, 'snk', 'something nobody watches', 'Haikyu (all seasons)'].map(title => ({ title }));
+  const pages = [titles.slice(0, 50).map((t, i) => anime(i + 1, t)),
+    [...titles.slice(50).map((t, i) => anime(i + 51, t)), anime(90, 'Attack on Titan', { synonyms: ['SnK', 'AoT'] }), anime(91, 'Haikyu!!', { synonyms: ['Haikyu'] })], []];
+  const found = new Map(), searched = [];
+  await findMatches(items, {
+    popular: async page => pages[page - 1] || [],
+    search: async terms => { searched.push(...terms); return terms.map(() => []); },
+    onResult: (item, hit) => found.set(item.title, hit?.media.id ?? null),
+  });
+  assert.equal(found.size, items.length);
+  assert.equal(found.get('Story Number 7'), 7);
+  assert.equal(found.get('Story Number 55'), 55);
+  assert.equal(found.get('snk'), null); // three letters are too few to trust another name
+  assert.equal(found.get('Haikyu (all seasons)'), 91);
+  assert.ok(searched.every(t => !/^story number/i.test(t)), 'what was found is not searched again');
+  assert.equal(found.get('something nobody watches'), null);
+});

@@ -1,6 +1,6 @@
 // Starts the app and moves between its screens.
 import { $, icon, pushLayer, popLayer, toast, closeSheet, isSheetOpen } from './ui/dom.js';
-import { prefs } from './ui/prefs.js';
+import { prefs, setPref } from './ui/prefs.js';
 import * as store from './lib/store.js';
 import * as posters from './lib/posters.js';
 import * as stories from './lib/stories.js';
@@ -11,6 +11,7 @@ import { openChat, setupChat, refreshChat } from './views/chat.js';
 import { greeting } from './lib/assistant.js';
 import { renderMore } from './views/more.js';
 import { openImport } from './views/importer.js';
+import { joinSheet, waiting as inParts } from './views/join.js';
 import { startSync, onSyncChange } from './views/sync.js';
 
 window.started = true; // boot.js offers a repair when this is never reached
@@ -42,9 +43,19 @@ function render() {
 }
 let frame = 0;
 const renderSoon = () => { frame ||= requestAnimationFrame(() => { frame = 0; render(); refreshSearch(); refreshChat(); }); };
-// New entries get their seasons and films looked up, once the list has been quiet for a moment.
+// New entries get their seasons and films looked up a little later, also while a long list is still being matched.
 let soon = 0;
-const learnSoon = () => { clearTimeout(soon); soon = setTimeout(() => stories.start(), 2500); };
+const learnSoon = () => { soon ||= setTimeout(() => { soon = 0; stories.start(); }, 4000); };
+
+// When matching has finished, parts saved apart are brought up: once for each, without waiting to be found.
+function offerJoin() {
+  const found = posters.status();
+  if (found.running || found.waiting || isSheetOpen() || document.body.matches('.searching, .chatting') || document.visibilityState !== 'visible') return;
+  const groups = inParts().map(g => g.map(e => e.id).sort().join('|'));
+  if (groups.every(k => prefs.askedJoin?.includes(k))) return;
+  setPref('askedJoin', groups);
+  joinSheet();
+}
 
 function show(next) {
   tab = next;
@@ -137,7 +148,10 @@ async function start() {
     toast(missing ? `Posters done. ${missing} not found, listed under Check posters.` : 'All posters found');
     learnSoon();
   });
-  stories.onProgress(seasonsChanged);
+  stories.onProgress(s => {
+    seasonsChanged();
+    if (!s.running) offerJoin();
+  });
   document.addEventListener('actions', render);
   onSyncChange(renderMore);
   startSync();

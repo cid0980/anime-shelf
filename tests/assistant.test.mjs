@@ -109,6 +109,11 @@ test('short forms and numbers', () => {
   }
   assert.equal(understand('did I watch 86?').intent, 'check');
   assert.equal(understand('list 10 to 50').intent, 'list');
+  assert.deepEqual(understand('join naruto movies'), { intent: 'join', name: 'naruto' });
+  assert.deepEqual(understand('Can you merge all seasons?'), { intent: 'join', name: '' });
+  assert.deepEqual(understand('why are naruto and the movies separate'), { intent: 'join', name: 'naruto' });
+  assert.deepEqual(understand('fix my list'), { intent: 'join', name: '' });
+  for (const title of ['Club to Death Angel Dokuro-chan', 'Together with you', 'did I watch Split Second?']) assert.notEqual(understand(title).intent, 'join', title);
   assert.deepEqual(found('#3'), ['exact', 'One Piece']);
 });
 

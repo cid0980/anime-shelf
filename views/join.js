@@ -7,17 +7,23 @@ import { openDetail } from './detail.js';
 
 export const waiting = () => joinGroups(store.all());
 
-function apply(groups) {
+/** Joins these groups, with a way back. */
+export function joinNow(groups) {
   const before = groups.flat().map(e => store.get(e.id)).filter(Boolean);
   store.write(groups.flatMap(g => {
     const { keep, gone } = join(g);
     return [keep, ...gone.map(e => ({ ...e, deleted: true }))];
   }));
   tick();
-  if (waiting().length) joinSheet();
-  else closeSheet();
   const joined = before.length - groups.length;
   toast(`Joined. ${joined} fewer on your count.`, () => store.write(before.map(e => ({ ...e, deleted: false }))));
+  return joined;
+}
+
+function apply(groups) {
+  joinNow(groups);
+  if (waiting().length) joinSheet();
+  else closeSheet();
 }
 
 export function joinSheet() {
