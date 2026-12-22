@@ -45,3 +45,15 @@ test('prefers the well-known first season over a promo or a sequel', () => {
 test('gives up on unrelated results', () => {
   assert.equal(pickMatch('Zzyzx Road Stories', [media(1, 'Monster', 1000)]), null);
 });
+
+test('an official title beats a nickname of something obscure', () => {
+  const got = pickMatch('Demon Slayer', [
+    media(1, 'Onigiri', 9000, 'TV_SHORT', ['Demon Slayer']),
+    media(2, 'Demon Slayer -Kimetsu no Yaiba- The Movie: Mugen Train', 520000, 'MOVIE'),
+    media(3, 'Demon Slayer: Kimetsu no Yaiba', 1000000),
+  ]);
+  assert.equal(got.media.id, 3);
+  assert.ok(got.sure);
+  // A nickname still finds its anime when nothing is really called that.
+  assert.equal(pickMatch('KnY', [media(3, 'Demon Slayer: Kimetsu no Yaiba', 1000000, 'TV', ['KnY'])]).media.id, 3);
+});

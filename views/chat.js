@@ -4,7 +4,7 @@ import { h, $, icon, poster, details, iconButton, pushLayer, popLayer } from '..
 import { search, relationsFor } from '../lib/anilist.js';
 import { families, isSeen, mainMedia, part } from '../lib/franchise.js';
 import { plain, slim, pickMatch } from '../lib/parse.js';
-import { greeting, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
+import { greeting, isTitle, lookUp, sameName, understand, withoutSeason } from '../lib/assistant.js';
 import { newSeasons, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import { openDetail } from './detail.js';
@@ -136,7 +136,8 @@ const storyOwner = async media => onShelf(media) || (await storyOf(media)).map(o
 async function namesake(name) {
   const wait = typing();
   try {
-    const match = (await findOnline(name)).find(m => sameName(name, m));
+    // Its own title, so that a nickname of something obscure doesn't make her doubt the obvious one.
+    const match = (await findOnline(name)).find(m => isTitle(name, m));
     return match && !(await storyOwner(match)) ? match : null;
   } catch {
     return null;

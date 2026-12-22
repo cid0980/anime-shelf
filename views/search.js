@@ -2,7 +2,7 @@
 import { h, $, icon, poster, details, iconButton, pushLayer, popLayer, openSheet, closeSheet, toast, tick } from '../ui/dom.js';
 import { search } from '../lib/anilist.js';
 import { group, ownerOf, part, SERIES } from '../lib/franchise.js';
-import { plain, slim, normalize } from '../lib/parse.js';
+import { plain, slim, normalize, pickMatch } from '../lib/parse.js';
 import { findOnShelf, baseTitle, STATUS } from '../lib/shelf.js';
 import * as store from '../lib/store.js';
 import * as posters from '../lib/posters.js';
@@ -167,7 +167,10 @@ async function fetchOnline() {
     if (!stories) {
       let media = await search(plain(q), { signal, related: true });
       if (!media.length && q.includes(' ')) media = await search(plain(q.slice(0, q.lastIndexOf(' '))), { signal, related: true });
-      cache.set(q.toLowerCase(), stories = group(media));
+      // AniList's order, except that the one most likely meant comes first.
+      const best = pickMatch(q, media)?.media.id;
+      stories = group(media).sort((a, b) => b.members.some(m => m.id === best) - a.members.some(m => m.id === best));
+      cache.set(q.toLowerCase(), stories);
     }
     online = { q, stories };
   } catch (err) {

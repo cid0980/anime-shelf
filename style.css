@@ -206,7 +206,8 @@ body.searching .toast,body.locked .toast{bottom:calc(16px + env(safe-area-inset-
 .chat-head img{width:44px;height:44px;border-radius:50%;background:var(--surface)}
 .chat-head h2{font-size:19px;font-weight:850;line-height:1.2}
 .chat-head p{color:var(--muted);font-size:12.5px}
-.chat-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 12px}
+/* what scrolls up under her name fades away instead of being cut */
+.chat-log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 12px 12px;-webkit-mask-image:linear-gradient(transparent,#000 32px);mask-image:linear-gradient(transparent,#000 32px)}
 .chat-log>*{max-width:696px;margin-left:auto;margin-right:auto}
 .intro{display:flex;justify-content:center}
 .intro img{width:auto;height:min(26dvh,210px)}
